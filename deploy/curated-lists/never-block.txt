@@ -1,0 +1,57 @@
+# Critical domains that must NEVER be blocked by any automated blocklist sync.
+# Prevents upstream supply-chain poisoning from bricking updates, OS connectivity,
+# or major infrastructure.
+blockerd.app
+downloads.blockerd.app
+license.blockerd.app
+www.blockerd.app
+
+# Captive portal & OS connectivity probes
+captive.apple.com
+connectivitycheck.gstatic.com
+connectivitycheck.android.com
+clients3.google.com
+msftconnecttest.com
+www.msftconnecttest.com
+msftncsi.com
+www.msftncsi.com
+detectportal.firefox.com
+nmcheck.gnome.org
+neverssl.com
+
+# Major OS updates, package managers & core internet infrastructure
+apple.com
+icloud.com
+mzstatic.com
+swscan.apple.com
+swcdn.apple.com
+gdmf.apple.com
+ocsp.apple.com
+ocsp2.apple.com
+google.com
+googleapis.com
+gstatic.com
+microsoft.com
+windowsupdate.com
+update.microsoft.com
+github.com
+raw.githubusercontent.com
+ghcr.io
+cloudflare.com
+cloudflare-dns.com
+brew.sh
+formulae.brew.sh
+debian.org
+ubuntu.com
+archive.ubuntu.com
+security.ubuntu.com
+raspberrypi.org
+raspberrypi.com
+letsencrypt.org
+r3.o.lencr.org
+e5.o.lencr.org
+e6.o.lencr.org
+pool.ntp.org
+time.apple.com
+time.cloudflare.com
+time.google.com

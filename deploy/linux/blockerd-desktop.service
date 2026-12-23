@@ -1,0 +1,12 @@
+[Unit]
+Description=Blocker DNS Filter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/blockerd -config /var/lib/blocker/config.json
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

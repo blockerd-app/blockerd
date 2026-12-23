@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BlockerD Downloads — Releases, Checksums &amp; Blocklists</title>
+  <meta name="description" content="Official BlockerD release downloads for macOS, Linux, and Raspberry Pi, plus SHA-256 checksums and MIT-licensed DNS blocklist feeds." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23528b82'/%3E%3Cstop offset='1' stop-color='%236c7cd8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12L15 19v13c0 11.4 7.3 21.8 17 25 9.7-3.2 17-13.6 17-25V19L32 12z' fill='%23fff'/%3E%3Cpath d='M25.5 32.5l4.5 4.5 9.5-10' fill='none' stroke='%23528b82' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --panel: #ffffff;
+      --panel-card: #fafbff;
+      --panel-hover: #f1f3fa;
+      --ink: #2b2d42;
+      --ink-secondary: #4a4e69;
+      --muted: #6e778c;
+      --line: #e2e8f0;
+      --line-subtle: #edf2f7;
+      --allow: #528b82;
+      --allow-hover: #3b6861;
+      --allow-bg: rgba(203, 211, 173, 0.28);
+      --allow-border: rgba(82, 139, 130, 0.32);
+      --allow-ink: #ffffff;
+      --accent: #6c7cd8;
+      --accent-bg: rgba(200, 206, 238, 0.28);
+      --code-bg: #eef1f8;
+      --shadow-sm: 0 2px 6px rgba(43, 45, 66, 0.05);
+      --shadow-md: 0 8px 20px -4px rgba(43, 45, 66, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #14161f;
+      --panel: #1b1e2b;
+      --panel-card: #222636;
+      --panel-hover: #292e42;
+      --ink: #f0f2f5;
+      --ink-secondary: #c0c5d0;
+      --muted: #8a93a8;
+      --line: #2e344a;
+      --line-subtle: #24293d;
+      --allow: #cbd3ad;
+      --allow-hover: #e2e8cc;
+      --allow-bg: rgba(203, 211, 173, 0.14);
+      --allow-border: rgba(203, 211, 173, 0.32);
+      --allow-ink: #14161f;
+      --accent: #c8ceee;
+      --accent-bg: rgba(200, 206, 238, 0.14);
+      --code-bg: #12141d;
+      --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.32);
+      --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.44);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) {
+        --bg: #14161f;
+        --panel: #1b1e2b;
+        --panel-card: #222636;
+        --panel-hover: #292e42;
+        --ink: #f0f2f5;
+        --ink-secondary: #c0c5d0;
+        --muted: #8a93a8;
+        --line: #2e344a;
+        --line-subtle: #24293d;
+        --allow: #cbd3ad;
+        --allow-hover: #e2e8cc;
+        --allow-bg: rgba(203, 211, 173, 0.14);
+        --allow-border: rgba(203, 211, 173, 0.32);
+        --allow-ink: #14161f;
+        --accent: #c8ceee;
+        --accent-bg: rgba(200, 206, 238, 0.14);
+        --code-bg: #12141d;
+        --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.32);
+        --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.44);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 22px 64px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 36px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--allow-bg);
+      border: 1px solid var(--allow-border);
+      display: grid;
+      place-items: center;
+      color: var(--allow);
+      flex-shrink: 0;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-left: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--panel-card);
+      border: 1px solid var(--line);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .btn:hover {
+      background: var(--panel-hover);
+      text-decoration: none;
+    }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--allow);
+      border-color: var(--allow);
+      color: var(--allow-ink);
+    }
+    .btn-primary:hover {
+      background: var(--allow-hover);
+      border-color: var(--allow-hover);
+      color: var(--allow-ink);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12.5px;
+    }
+
+    /* Hero */
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--allow-bg);
+      border: 1px solid var(--allow-border);
+      color: var(--allow);
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--allow);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 4vw, 36px);
+      line-height: 1.18;
+      letter-spacing: -0.015em;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--ink-secondary);
+      max-width: 640px;
+      font-size: 15px;
+    }
+
+    /* Cards & Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    @media (max-width: 780px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-featured {
+      border-color: var(--allow-border);
+      box-shadow: var(--shadow-md);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .card-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+
+    .code-box {
+      position: relative;
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 12px 76px 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--panel-hover); }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: auto;
+    }
+
+    .meta-line {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Package Grid */
+    .pkg-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 780px) {
+      .pkg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .pkg-grid { grid-template-columns: 1fr; }
+    }
+
+    .pkg-item {
+      background: var(--panel-card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .pkg-item:hover {
+      border-color: var(--allow-border);
+      background: var(--panel-hover);
+      text-decoration: none;
+    }
+    .pkg-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .pkg-tag {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pkg-dl {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--allow);
+      margin-top: auto;
+    }
+
+    /* Checksums Table */
+    .section { margin-bottom: 22px; }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--panel-card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--panel);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      word-break: break-all;
+      color: var(--ink-secondary);
+    }
+
+    .feed-links {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 780px) {
+      .feed-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .feed-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--panel-card);
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+    .feed-tile:hover {
+      border-color: var(--allow-border);
+      background: var(--panel-hover);
+      text-decoration: none;
+    }
+    .feed-tile strong { font-size: 13px; }
+    .feed-tile span { font-size: 12px; color: var(--muted); }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="https://blockerd.app">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        <span>BlockerD</span>
+        <span class="brand-sub">downloads</span>
+      </a>
+      <div class="nav-actions">
+        <a class="btn btn-sm" href="https://blockerd.app">Product Website &rarr;</a>
+        <button class="btn btn-sm" id="themeBtn" type="button" aria-label="Toggle theme">Theme</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="pill">
+          <span class="dot"></span>
+          <span id="versionPill">Latest release loading…</span>
+        </div>
+        <h1>Official BlockerD Downloads</h1>
+        <p class="lead">
+          Verified binaries for macOS, Linux, and Raspberry Pi, served directly over Cloudflare R2 with SHA-256 checksums and self-hosted MIT blocklists.
+        </p>
+      </div>
+      <div>
+        <a class="btn btn-sm" href="/latest/SHA256SUMS.txt">View SHA256SUMS.txt</a>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <article class="card card-featured">
+        <div class="card-head">
+          <h2 class="card-title">macOS Desktop App</h2>
+          <span class="badge">Apple Silicon &amp; Intel</span>
+        </div>
+        <p class="card-desc">
+          Universal native macOS app with embedded DNS filtering daemon, menu-bar status, and zero-config local setup. Requires macOS 14 Sonoma or later.
+        </p>
+        <div class="code-box" id="brewCmd">brew tap blockerd-app/tap
+brew install --cask blockerd-app/tap/blockerd<button class="copy-btn" type="button" data-copy-target="brewCmd">Copy</button></div>
+        <div class="actions">
+          <a class="btn btn-primary" id="macDmgLink" href="/latest/BlockerD-macos-universal.dmg">
+            Download macOS DMG
+          </a>
+          <span class="meta-line" id="macShaHint">Universal binary • SHA-256 verified</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">Quick Verification</h2>
+          <span class="badge">SHA-256</span>
+        </div>
+        <p class="card-desc">
+          Verify any downloaded package against the published checksum file before installing.
+        </p>
+        <div class="code-box" id="verifyCmd">curl -fsSLO https://downloads.blockerd.app/latest/SHA256SUMS.txt
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing<button class="copy-btn" type="button" data-copy-target="verifyCmd">Copy</button></div>
+        <div class="actions">
+          <a class="btn btn-sm" href="/latest/latest.json">latest.json</a>
+          <a class="btn btn-sm" href="/latest/SHA256SUMS.txt">SHA256SUMS.txt</a>
+          <span class="meta-line">Always synced with latest release</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="card section">
+      <div class="card-head">
+        <h2 class="card-title">Linux &amp; Raspberry Pi Server Packages</h2>
+        <span class="badge">amd64 &amp; arm64</span>
+      </div>
+      <p class="card-desc">
+        Headless BlockerD DNS server with embedded web dashboard, systemd service, and automatic category sync for Ubuntu, Debian, Raspberry Pi OS, Fedora, and RHEL.
+      </p>
+      <div class="pkg-grid" id="linuxGrid">
+        <a class="pkg-item" href="/latest/BlockerServer-linux-arm64.deb">
+          <span class="pkg-name">BlockerServer-linux-arm64.deb</span>
+          <span class="pkg-tag">Raspberry Pi OS 64-bit / Debian / Ubuntu (ARM64)</span>
+          <span class="pkg-dl">Download .deb &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerServer-linux-amd64.deb">
+          <span class="pkg-name">BlockerServer-linux-amd64.deb</span>
+          <span class="pkg-tag">Debian / Ubuntu Server (x86_64)</span>
+          <span class="pkg-dl">Download .deb &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerServer-linux-arm64.rpm">
+          <span class="pkg-name">BlockerServer-linux-arm64.rpm</span>
+          <span class="pkg-tag">Fedora / RHEL / Rocky (ARM64)</span>
+          <span class="pkg-dl">Download .rpm &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerServer-linux-amd64.rpm">
+          <span class="pkg-name">BlockerServer-linux-amd64.rpm</span>
+          <span class="pkg-tag">Fedora / RHEL / Rocky (x86_64)</span>
+          <span class="pkg-dl">Download .rpm &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerServer-linux-arm64.tar.gz">
+          <span class="pkg-name">BlockerServer-linux-arm64.tar.gz</span>
+          <span class="pkg-tag">Universal tarball + install.sh (ARM64)</span>
+          <span class="pkg-dl">Download .tar.gz &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerServer-linux-amd64.tar.gz">
+          <span class="pkg-name">BlockerServer-linux-amd64.tar.gz</span>
+          <span class="pkg-tag">Universal tarball + install.sh (x86_64)</span>
+          <span class="pkg-dl">Download .tar.gz &darr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="card section">
+      <div class="card-head">
+        <h2 class="card-title">Release Checksums (SHA-256)</h2>
+        <span class="badge" id="checksumVersion">latest</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>SHA-256</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="checksumBody">
+            <tr>
+              <td colspan="3" class="meta-line">Loading checksums from /latest/SHA256SUMS.txt…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card section">
+      <div class="card-head">
+        <h2 class="card-title">Self-Hosted MIT Blocklist Feeds</h2>
+        <span class="badge">Zero 3rd-party runtime dependencies</span>
+      </div>
+      <p class="card-desc">
+        Validated, normalized, and mirrored daily on <code>downloads.blockerd.app</code> using 100% MIT-licensed community feeds and BlockerD curated lists.
+      </p>
+      <div class="feed-links">
+        <a class="feed-tile" href="/lists/default.txt">
+          <strong>default.txt</strong>
+          <span>Core ads &amp; trackers blocklist</span>
+        </a>
+        <a class="feed-tile" href="/lists/catalog.json">
+          <strong>catalog.json</strong>
+          <span>1-click category catalog</span>
+        </a>
+        <a class="feed-tile" href="/lists/SHA256SUMS.txt">
+          <strong>lists/SHA256SUMS.txt</strong>
+          <span>Verified list integrity hashes</span>
+        </a>
+        <a class="feed-tile" href="/lists/CREDITS.txt">
+          <strong>lists/CREDITS.txt</strong>
+          <span>MIT upstream attributions</span>
+        </a>
+      </div>
+    </section>
+
+    <footer>
+      <span>&copy; BlockerD • Hosted on Cloudflare R2</span>
+      <span>
+        <a href="https://blockerd.app">blockerd.app</a> &middot;
+        <a href="https://github.com/blockerd-app/homebrew-tap">Homebrew Tap</a> &middot;
+        <a href="/lists/CREDITS.txt">MIT Blocklist Credits</a>
+      </span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const saved = localStorage.getItem("blockerd-dl-theme");
+      if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
+
+      const themeBtn = document.getElementById("themeBtn");
+      function updateThemeLabel() {
+        const current = root.getAttribute("data-theme") ||
+          (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        themeBtn.textContent = current === "dark" ? "Light Mode" : "Dark Mode";
+      }
+      updateThemeLabel();
+      themeBtn.addEventListener("click", () => {
+        const isDark = (root.getAttribute("data-theme") ||
+          (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+        const next = isDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("blockerd-dl-theme", next);
+        updateThemeLabel();
+      });
+
+      function copyText(text, btn) {
+        navigator.clipboard.writeText(text.trim()).then(() => {
+          const orig = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        });
+      }
+
+      document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const el = document.getElementById(btn.getAttribute("data-copy-target"));
+          if (!el) return;
+          const clone = el.cloneNode(true);
+          clone.querySelectorAll("button").forEach((b) => b.remove());
+          copyText(clone.textContent, btn);
+        });
+      });
+
+      const versionPill = document.getElementById("versionPill");
+      const checksumVersion = document.getElementById("checksumVersion");
+      const macDmgLink = document.getElementById("macDmgLink");
+      const macShaHint = document.getElementById("macShaHint");
+      const checksumBody = document.getElementById("checksumBody");
+      const linuxGrid = document.getElementById("linuxGrid");
+
+      let basePath = "/latest";
+
+      fetch("/latest/latest.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((meta) => {
+          if (!meta || !meta.version) {
+            versionPill.textContent = "Latest Release";
+            return;
+          }
+          const ver = "v" + meta.version.replace(/^v/, "");
+          basePath = "/" + ver;
+          versionPill.textContent = "Latest Release: " + ver;
+          checksumVersion.textContent = ver;
+          macDmgLink.href = basePath + "/BlockerD-macos-universal.dmg";
+          macDmgLink.textContent = "Download macOS DMG (" + ver + ")";
+          if (meta.files && meta.files.macos_dmg && meta.files.macos_dmg.sha256) {
+            macShaHint.textContent = "SHA-256: " + meta.files.macos_dmg.sha256.slice(0, 16) + "…";
+          }
+          linuxGrid.querySelectorAll("a.pkg-item").forEach((a) => {
+            const name = a.querySelector(".pkg-name")?.textContent?.trim();
+            if (name) a.href = basePath + "/" + name;
+          });
+        })
+        .catch(() => {
+          versionPill.textContent = "Latest Release";
+        })
+        .finally(() => {
+          fetch("/latest/SHA256SUMS.txt", { cache: "no-store" })
+            .then((r) => (r.ok ? r.text() : ""))
+            .then((txt) => {
+              const lines = txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+              if (!lines.length) {
+                checksumBody.innerHTML = '<tr><td colspan="3" class="meta-line">Checksums available at <a href="/latest/SHA256SUMS.txt">/latest/SHA256SUMS.txt</a>.</td></tr>';
+                return;
+              }
+              checksumBody.innerHTML = "";
+              lines.forEach((line) => {
+                const m = line.match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+                if (!m) return;
+                const [, sha, file] = m;
+                const tr = document.createElement("tr");
+
+                const tdFile = document.createElement("td");
+                const a = document.createElement("a");
+                a.href = basePath + "/" + file;
+                a.textContent = file;
+                tdFile.appendChild(a);
+
+                const tdSha = document.createElement("td");
+                tdSha.className = "mono";
+                tdSha.textContent = sha;
+
+                const tdAct = document.createElement("td");
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "btn btn-sm";
+                btn.textContent = "Copy";
+                btn.addEventListener("click", () => copyText(sha, btn));
+                tdAct.appendChild(btn);
+
+                tr.append(tdFile, tdSha, tdAct);
+                checksumBody.appendChild(tr);
+              });
+            })
+            .catch(() => {
+              checksumBody.innerHTML = '<tr><td colspan="3" class="meta-line">Could not load checksums. Open <a href="/latest/SHA256SUMS.txt">/latest/SHA256SUMS.txt</a> directly.</td></tr>';
+            });
+        });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+name: Blocker
+options:
+  bundleIdPrefix: app.blockerd
+  deploymentTarget: { macOS: "14.0" }
+targets:
+  Blocker:
+    type: application
+    platform: macOS
+    sources: [Blocker]
+    info:
+      path: Blocker/Info.plist
+      properties:
+        CFBundleDisplayName: BlockerD
+        NSPrincipalClass: NSApplication
+        NSLocalNetworkUsageDescription: BlockerD finds and talks to BlockerD servers on your local network.
+        NSBonjourServices: ["_blocker._tcp"]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    settings:
+      base:
+        PRODUCT_NAME: BlockerD
+        PRODUCT_BUNDLE_IDENTIFIER: app.blockerd
+        ENABLE_HARDENED_RUNTIME: YES
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
+        SWIFT_VERSION: "5.9"
+    postBuildScripts:
+      - name: "Embed LaunchDaemons Plists"
+        script: |
+          PLIST_DEST="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Library/LaunchDaemons"
+          mkdir -p "$PLIST_DEST"
+          rm -f "$PLIST_DEST"/*.plist
+
+          # Find the deployment directory reliably from project root or workspace
+          TEMPLATE_DIR="${SRCROOT}/../../deploy"
+          if [ ! -d "$TEMPLATE_DIR" ]; then
+              TEMPLATE_DIR="${SRCROOT}/../deploy"
+          fi
+
+          if [ -f "$TEMPLATE_DIR/app.blockerd.service.plist.template" ]; then
+              sed -e "s/__DNS_PORT__/5300/g" -e "s/__WEB_PORT__/8553/g" "$TEMPLATE_DIR/app.blockerd.service.plist.template" > "$PLIST_DEST/app.blockerd.service.plist"
+              chmod 644 "$PLIST_DEST/app.blockerd.service.plist"
+          fi
+
+          if [ -f "$TEMPLATE_DIR/app.blockerd.pf.plist.template" ]; then
+              sed -e "s/__DNS_PORT__/5300/g" -e "s/__WEB_PORT__/8553/g" "$TEMPLATE_DIR/app.blockerd.pf.plist.template" > "$PLIST_DEST/app.blockerd.pf.plist"
+              chmod 644 "$PLIST_DEST/app.blockerd.pf.plist"
+          fi
+        basedOnDependencyAnalysis: false

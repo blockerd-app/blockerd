@@ -1,0 +1,4 @@
+rdr pass on lo0 inet proto { tcp udp } from any to 127.0.0.1 port 53 -> 127.0.0.1 port __DNS_PORT__
+no rdr on lo0 inet proto { tcp udp } from any to 127.0.0.0/8 port 53
+rdr pass on lo0 inet proto { tcp udp } from any to any port 53 -> 127.0.0.1 port __DNS_PORT__
+pass out on ! lo0 route-to lo0 inet proto { tcp udp } from any to any port 53 user != root keep state

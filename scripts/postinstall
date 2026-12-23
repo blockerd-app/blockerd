@@ -1,0 +1,71 @@
+#!/bin/sh
+# Never modify anything inside /Applications/BlockerD.app (it is signed).
+
+TARGET_ROOT="${3:-}"
+TARGET_ROOT="${TARGET_ROOT%/}"
+
+DNS_PORT="${INSTALL_DNS_PORT:-5300}"
+WEB_PORT="${INSTALL_WEB_PORT:-8553}"
+DATA_DIR="${TARGET_ROOT}/Library/Application Support/BlockerD"
+LEGACY_DATA_DIR="${TARGET_ROOT}/Library/Application Support/Blocker"
+CONFIG="$DATA_DIR/config.json"
+TEMPLATE_DIR="${TARGET_ROOT}/usr/local/share/blockerd"
+DEST_ANCHOR="${TARGET_ROOT}/etc/pf-blockerd-anchor.conf"
+
+# Migrate legacy /Library/Application Support/Blocker -> BlockerD on upgrade.
+# Handle both fresh rename (DATA_DIR absent) and partial upgrade where DATA_DIR was
+# created empty or without a database while legacy data still exists.
+if [ -d "$LEGACY_DATA_DIR" ]; then
+    if [ ! -d "$DATA_DIR" ]; then
+        mv "$LEGACY_DATA_DIR" "$DATA_DIR"
+    elif [ ! -f "$DATA_DIR/blocker.db" ] && [ -f "$LEGACY_DATA_DIR/blocker.db" ]; then
+        cp -pR "$LEGACY_DATA_DIR"/. "$DATA_DIR"/
+        mv "$LEGACY_DATA_DIR" "${LEGACY_DATA_DIR}.migrated" 2>/dev/null || true
+    fi
+fi
+
+mkdir -p "$DATA_DIR" "${TARGET_ROOT}/etc"
+chown root:wheel "$DATA_DIR"
+chmod 755 "$DATA_DIR"
+
+# Create config only on first install; keep the user's settings on upgrade
+if [ ! -f "$CONFIG" ] && [ -f "$TEMPLATE_DIR/config.json.template" ]; then
+    sed -e "s/__DNS_PORT__/$DNS_PORT/g" -e "s/__WEB_PORT__/$WEB_PORT/g" \
+        "$TEMPLATE_DIR/config.json.template" >"$CONFIG"
+fi
+# Always rewrite any lingering legacy data path inside config.json
+if [ -f "$CONFIG" ]; then
+    sed -i '' 's|/Library/Application Support/Blocker"|/Library/Application Support/BlockerD"|g' "$CONFIG" 2>/dev/null || true
+fi
+# 600 because the file may hold the API token (daemon runs as root)
+chown root:wheel "$CONFIG" 2>/dev/null
+chmod 600 "$CONFIG" 2>/dev/null
+
+# DNS is intercepted by pf only: never change the network services' DNS servers
+if [ -f "$CONFIG" ]; then
+    sed -i '' 's/"sysdns": *true/"sysdns": false/' "$CONFIG" 2>/dev/null
+fi
+
+# Make the pf anchor match the effective DNS port in the config
+EFFECTIVE_DNS=$(sed -n 's/.*"dns": *"[^"]*:\([0-9]*\)".*/\1/p' "$CONFIG" 2>/dev/null)
+EFFECTIVE_DNS="${EFFECTIVE_DNS:-$DNS_PORT}"
+if [ -f "$TEMPLATE_DIR/pf-blockerd-anchor.conf.template" ]; then
+    sed "s/__DNS_PORT__/$EFFECTIVE_DNS/g" "$TEMPLATE_DIR/pf-blockerd-anchor.conf.template" >"$DEST_ANCHOR"
+    chown root:wheel "$DEST_ANCHOR"
+    chmod 644 "$DEST_ANCHOR"
+fi
+
+# Stop existing & legacy launchd jobs so the newly installed BlockerD starts fresh
+if [ -z "$TARGET_ROOT" ]; then
+    for label in app.blockerd.service app.blockerd.pf com.local.dnsfilter.service com.local.dnsfilter.pf local.blocker-service local.blocker-pf; do
+        launchctl bootout "system/$label" 2>/dev/null || true
+    done
+    pkill -x blockerd-daemon 2>/dev/null || true
+fi
+rm -f "${TARGET_ROOT}/Library/LaunchDaemons/app.blockerd."*.plist
+rm -f "${TARGET_ROOT}/Library/LaunchDaemons/com.local.dnsfilter."*.plist
+rm -f "${TARGET_ROOT}/etc/pf-dnsfilter-anchor.conf"
+rm -f "${TARGET_ROOT}/usr/local/bin/blocker"
+rm -rf "${TARGET_ROOT}/Applications/Blocker.app"
+
+exit 0

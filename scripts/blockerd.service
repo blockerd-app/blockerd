@@ -1,0 +1,19 @@
+# Standalone server: copy binary to /usr/local/bin/blockerd, this file to /etc/systemd/system/,
+# then: systemctl enable --now blockerd
+# If port 53 is taken by systemd-resolved: set DNSStubListener=no in /etc/systemd/resolved.conf and restart it.
+# To also serve DNS-over-HTTPS with a cert (e.g. from certbot), add to ExecStart:
+#   -doh -doh-addr :8443 -doh-cert /etc/letsencrypt/live/<host>/fullchain.pem -doh-key /etc/letsencrypt/live/<host>/privkey.pem
+[Unit]
+Description=Blocker DNS sinkhole
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/blockerd -mode server -dns :53 -http 0.0.0.0:8553 -advertise -data /var/lib/blocker
+StateDirectory=blocker
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

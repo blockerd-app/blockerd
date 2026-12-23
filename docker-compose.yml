@@ -1,0 +1,43 @@
+# docker compose up -d --build
+# Admin API token: docker compose exec blocker cat /data/api-token
+services:
+  blocker:
+    build: .
+    restart: unless-stopped
+    # Linux host: host networking keeps each device's real IP (per-client rules need it)
+    # and lets Bonjour discovery work, so the Mac app finds it by itself.
+    network_mode: host
+    environment:
+      BLOCKER_MODE: "server"
+      BLOCKER_DNS: ":53" # any port works; clients learn it from /api/discovery
+      BLOCKER_HTTP: "0.0.0.0:8553"
+      BLOCKER_ADVERTISE: "true"
+      BLOCKER_NAME: "blocker"
+      BLOCKER_ENROLL: "auto" # auto | approve | off (how clients get their own token)
+      BLOCKER_PAGE_COUNT_CAP: 10000
+      # BLOCKER_TOKEN: "choose-a-long-secret"   # otherwise generated into /data/api-token
+      # Optional scaling / HA / observability settings:
+      # BLOCKER_DNS_LISTENERS: "0"              # 0 = auto min(NumCPU, 8) SO_REUSEPORT UDP listeners
+      # BLOCKER_LOG_QUERIES: "true"             # set false on stateless high-QPS edge nodes
+      # BLOCKER_RATE_LIMIT_QPS: "0"             # per-client-IP DNS rate limit (0 = off)
+      # BLOCKER_SYNC_FROM: "https://primary:8553" # enable HA Replica mode
+      # BLOCKER_SYNC_TOKEN: "shared-ro-secret"  # read-only sync & /metrics token
+      # BLOCKER_ALLOWED_HOSTS: "*.corp.internal"
+      # BLOCKER_METRICS_PUBLIC: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8553/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - blocker-data:/data
+
+    # Docker Desktop (Mac/Windows) has no host networking and no Bonjour. Remove network_mode
+    # and BLOCKER_ADVERTISE, publish the ports and tell clients the DNS port they will reach:
+    #   ports: ["8553:8553", "5454:53/udp", "5454:53/tcp"]
+    #   BLOCKER_DNS_PUBLIC_PORT: "5454"
+    # The Mac app finds it by probing http://127.0.0.1:8553 (or add it by address). Docker's VM hides
+    # device IPs there, so per-client rules cannot tell devices apart.
+
+volumes:
+  blocker-data: {}

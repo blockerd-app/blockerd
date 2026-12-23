@@ -1,0 +1,123 @@
+name: Build & Publish Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${{ github.event.inputs.version || '1.0.0' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  package-windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Go tests
+        run: |
+          go test ./...
+          cd windows\app
+          go test ./backend/...
+
+      - name: Build Windows Installer (.exe) & Portable Zip
+        shell: pwsh
+        run: .\scripts\package-windows.ps1 -Version "${{ needs.version.outputs.version }}" -Arch amd64
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            BlockerInstaller-windows-amd64.exe
+            Blocker-windows-amd64.zip
+
+  package-linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Linux Wails / GTK4 / WebKitGTK 6.0 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Run Go tests
+        run: |
+          go test ./...
+          (cd windows/app && go test ./backend/...)
+
+      - name: Build Linux Installers (.deb, .rpm, .tar.gz)
+        run: VERSION="${{ needs.version.outputs.version }}" ARCH=amd64 ./scripts/package-linux.sh
+
+      - name: Build Headless Linux Server packages (.deb, .rpm, .tar.gz for amd64 & arm64)
+        run: VERSION="${{ needs.version.outputs.version }}" ./scripts/package-linux-server.sh
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: |
+            BlockerInstaller-linux-amd64.deb
+            BlockerInstaller-linux-amd64.rpm
+            BlockerInstaller-linux-amd64.tar.gz
+            build.noindex/linux-server/BlockerServer-linux-*.deb
+            build.noindex/linux-server/BlockerServer-linux-*.rpm
+            build.noindex/linux-server/BlockerServer-linux-*.tar.gz
+
+  release:
+    needs: [version, package-windows, package-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

@@ -1,0 +1,683 @@
+import { useState, useMemo } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { api, ClientStat } from '../api'
+import CachePanel from './CachePanel'
+import { useToast } from '../components/Toast'
+import {
+  Activity,
+  ShieldAlert,
+  ShieldCheck,
+  Zap,
+  Layers,
+  Copy,
+  ExternalLink,
+  Ban,
+  CheckCircle,
+  RefreshCw,
+  Search,
+  Laptop,
+  TrendingUp,
+} from 'lucide-react'
+
+const RANGES: [string, number][] = [
+  ['1h', 1],
+  ['6h', 6],
+  ['24h', 24],
+  ['7d', 168],
+  ['30d', 720],
+]
+
+const fmt = (n: number) => n.toLocaleString()
+
+interface DashboardProps {
+  onNavigate?: (tab: string, filter?: { search?: string }) => void
+}
+
+export default function Dashboard({ onNavigate }: DashboardProps) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [hours, setHours] = useState(24)
+  const [domainTab, setDomainTab] = useState<'all' | 'blocked' | 'allowed'>('all')
+  const [clientTab, setClientTab] = useState<'total' | 'blocked' | 'allowed'>('total')
+  const [domainFilter, setDomainFilter] = useState('')
+  const [chartView, setChartView] = useState<'all' | 'blocked' | 'allowed'>('all')
+
+  // Queries
+  const s = useQuery({
+    queryKey: ['summary', hours],
+    queryFn: () => api.summary(hours),
+    refetchInterval: 5000,
+  })
+  const tl = useQuery({
+    queryKey: ['timeline', hours],
+    queryFn: () => api.timeline(hours),
+    refetchInterval: 30000,
+  })
+  const requested = useQuery({
+    queryKey: ['top', 'all', hours],
+    queryFn: () => api.top('all', hours),
+    refetchInterval: 15000,
+  })
+  const blocked = useQuery({
+    queryKey: ['top', 'blocked', hours],
+    queryFn: () => api.top('blocked', hours),
+    refetchInterval: 15000,
+  })
+  const allowed = useQuery({
+    queryKey: ['top', 'allowed', hours],
+    queryFn: () => api.top('allowed', hours),
+    refetchInterval: 15000,
+  })
+  const clients = useQuery({
+    queryKey: ['clientStats', hours],
+    queryFn: () => api.clientStats(hours),
+    refetchInterval: 15000,
+  })
+
+  // Quick Rule mutation
+  const ruleMutation = useMutation({
+    mutationFn: (r: { domain: string; kind: 'allow' | 'deny' }) =>
+      api.addRule({ domain: r.domain, kind: r.kind, scope: 'all' }),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.kind === 'deny'
+          ? `Rule created: Blocked ${vars.domain}`
+          : `Rule created: Allowed ${vars.domain}`
+      )
+      qc.invalidateQueries({ queryKey: ['rules'] })
+      qc.invalidateQueries({ queryKey: ['summary'] })
+      qc.invalidateQueries({ queryKey: ['top'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to add rule')
+    },
+  })
+
+  const refreshAll = () => {
+    s.refetch()
+    tl.refetch()
+    requested.refetch()
+    blocked.refetch()
+    allowed.refetch()
+    clients.refetch()
+    toast.info('Dashboard refreshed')
+  }
+
+  const d = s.data
+
+  // Calculate stats
+  const total = d?.total ?? 0
+  const blockedCount = d?.blocked ?? 0
+  const allowedCount = Math.max(0, total - blockedCount)
+  const cachedCount = d?.cached ?? 0
+  const blockPercent = d?.percent_blocked ?? 0
+  const cacheHitRate = total > 0 ? (cachedCount / total) * 100 : 0
+  const blocklistSize = d?.blocklist_size ?? 0
+  const uniqueDomains = d?.unique_domains ?? 0
+
+  // Format chart time ticks
+  const formatTimeTick = (t: number) => {
+    const date = new Date(t)
+    if (hours <= 24) {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    } else if (hours <= 168) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    }
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  }
+
+  // Active top domain list
+  const activeDomainList = useMemo(() => {
+    let list =
+      domainTab === 'all'
+        ? requested.data ?? []
+        : domainTab === 'blocked'
+          ? blocked.data ?? []
+          : allowed.data ?? []
+    if (domainFilter.trim()) {
+      const q = domainFilter.toLowerCase().trim()
+      list = list.filter((item) => item.domain.toLowerCase().includes(q))
+    }
+    return list
+  }, [domainTab, requested.data, blocked.data, allowed.data, domainFilter])
+
+  const maxDomainCount = activeDomainList[0]?.count ?? 1
+
+  // Client stats sorting
+  const activeClientList = useMemo(() => {
+    const list = [...(clients.data ?? [])]
+    if (clientTab === 'total') {
+      return list.filter((c) => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 10)
+    } else if (clientTab === 'blocked') {
+      return list.filter((c) => c.blocked > 0).sort((a, b) => b.blocked - a.blocked).slice(0, 10)
+    } else {
+      return list.filter((c) => c.allowed > 0).sort((a, b) => b.allowed - a.allowed).slice(0, 10)
+    }
+  }, [clients.data, clientTab])
+
+  const maxClientVal =
+    activeClientList[0]
+      ? clientTab === 'total'
+        ? activeClientList[0].total
+        : clientTab === 'blocked'
+          ? activeClientList[0].blocked
+          : activeClientList[0].allowed
+      : 1
+
+  // Copy domain helper
+  const copyDomain = (domain: string) => {
+    navigator.clipboard.writeText(domain)
+    toast.info(`Copied ${domain} to clipboard`)
+  }
+
+  // Timeline peak
+  const timelineMax = useMemo(() => {
+    if (!tl.data || tl.data.length === 0) return 0
+    return Math.max(...tl.data.map((b) => b.total))
+  }, [tl.data])
+
+  return (
+    <div className="dashboard-container">
+      {/* Top Toolbar */}
+      <div className="dashboard-toolbar">
+        <div className="range-selector" role="group" aria-label="Select time range">
+          {RANGES.map(([name, h]) => (
+            <button
+              key={h}
+              className={`range-pill ${hours === h ? 'active' : ''}`}
+              onClick={() => setHours(h)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <div className="toolbar-right">
+          <span className="live-indicator">
+            <span className="live-dot" />
+            <span>Live Sync</span>
+          </span>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={refreshAll}
+            title="Refresh dashboard metrics"
+            aria-label="Refresh metrics"
+          >
+            <RefreshCw size={14} className={s.isFetching ? 'spin' : ''} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Stat Cards */}
+      <div className="kpi-grid">
+        {/* Total Queries */}
+        <div className="kpi-card">
+          <div className="kpi-header">
+            <span className="kpi-title">Total Queries</span>
+            <div className="kpi-icon kpi-icon-neutral">
+              <Activity size={18} />
+            </div>
+          </div>
+          <div className="kpi-value">{d ? fmt(total) : '–'}</div>
+          <div className="kpi-footer">
+            <span className="kpi-subtext">
+              {d ? `${fmt(uniqueDomains)} unique domains` : 'Loading queries…'}
+            </span>
+          </div>
+        </div>
+
+        {/* Queries Blocked */}
+        <div className="kpi-card kpi-card-block">
+          <div className="kpi-header">
+            <span className="kpi-title">Queries Blocked</span>
+            <div className="kpi-icon kpi-icon-block">
+              <ShieldAlert size={18} />
+            </div>
+          </div>
+          <div className="kpi-value text-block">{d ? fmt(blockedCount) : '–'}</div>
+          <div className="kpi-footer">
+            <span className="badge badge-block">
+              {d ? `${blockPercent.toFixed(1)}% blocked` : '–'}
+            </span>
+            <div className="mini-progress-bar">
+              <div
+                className="mini-progress-fill fill-block"
+                style={{ width: `${Math.min(100, blockPercent)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Queries Allowed */}
+        <div className="kpi-card kpi-card-allow">
+          <div className="kpi-header">
+            <span className="kpi-title">Queries Allowed</span>
+            <div className="kpi-icon kpi-icon-allow">
+              <ShieldCheck size={18} />
+            </div>
+          </div>
+          <div className="kpi-value text-allow">{d ? fmt(allowedCount) : '–'}</div>
+          <div className="kpi-footer">
+            <span className="badge badge-allow">
+              {d && total > 0 ? `${(100 - blockPercent).toFixed(1)}% allowed` : '–'}
+            </span>
+            <div className="mini-progress-bar">
+              <div
+                className="mini-progress-fill fill-allow"
+                style={{ width: `${Math.min(100, 100 - blockPercent)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Cache Hit Rate */}
+        <div className="kpi-card">
+          <div className="kpi-header">
+            <span className="kpi-title">Cache Hits</span>
+            <div className="kpi-icon kpi-icon-cache">
+              <Zap size={18} />
+            </div>
+          </div>
+          <div className="kpi-value">{d ? fmt(cachedCount) : '–'}</div>
+          <div className="kpi-footer">
+            <span className="badge badge-neutral">
+              {d ? `${cacheHitRate.toFixed(1)}% hit rate` : '–'}
+            </span>
+          </div>
+        </div>
+
+        {/* Active Blocklist Rules */}
+        <div className="kpi-card">
+          <div className="kpi-header">
+            <span className="kpi-title">Blocklist Rules</span>
+            <div className="kpi-icon kpi-icon-rules">
+              <Layers size={18} />
+            </div>
+          </div>
+          <div className="kpi-value">{d ? fmt(blocklistSize) : '–'}</div>
+          <div className="kpi-footer">
+            <span className="kpi-subtext">Active domain definitions</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Queries Over Time Chart Panel */}
+      <section className="panel chart-panel">
+        <div className="panel-header">
+          <div className="panel-title-group">
+            <div className="panel-icon-badge">
+              <TrendingUp size={18} />
+            </div>
+            <div>
+              <h2>Query Traffic Over Time</h2>
+              <p className="panel-subtitle">
+                DNS query distribution across allowed and blocked requests
+              </p>
+            </div>
+          </div>
+
+          <div className="chart-header-actions">
+            {timelineMax > 0 && (
+              <span className="chart-peak-chip">
+                Peak: <strong>{fmt(timelineMax)}</strong> / bucket
+              </span>
+            )}
+            <div className="segmented-control">
+              <button
+                className={`segment-btn ${chartView === 'all' ? 'active' : ''}`}
+                onClick={() => setChartView('all')}
+              >
+                All
+              </button>
+              <button
+                className={`segment-btn ${chartView === 'blocked' ? 'active' : ''}`}
+                onClick={() => setChartView('blocked')}
+              >
+                Blocked
+              </button>
+              <button
+                className={`segment-btn ${chartView === 'allowed' ? 'active' : ''}`}
+                onClick={() => setChartView('allowed')}
+              >
+                Allowed
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="chart-wrapper">
+          <ResponsiveContainer width="100%" height={260}>
+            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <defs>
+                <linearGradient id="gradientAllow" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--allow)" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="var(--allow)" stopOpacity={0.0} />
+                </linearGradient>
+                <linearGradient id="gradientBlock" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--block)" stopOpacity={0.5} />
+                  <stop offset="95%" stopColor="var(--block)" stopOpacity={0.0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                dataKey="t"
+                tickFormatter={formatTimeTick}
+                stroke="var(--muted)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={{ stroke: 'var(--line)' }}
+              />
+              <YAxis
+                stroke="var(--muted)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
+              />
+              <Tooltip content={<CustomTooltip />} />
+              {(chartView === 'all' || chartView === 'allowed') && (
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  name="Allowed & Total"
+                  stroke="var(--allow)"
+                  strokeWidth={2}
+                  fill="url(#gradientAllow)"
+                />
+              )}
+              {(chartView === 'all' || chartView === 'blocked') && (
+                <Area
+                  type="monotone"
+                  dataKey="blocked"
+                  name="Blocked"
+                  stroke="var(--block)"
+                  strokeWidth={2}
+                  fill="url(#gradientBlock)"
+                />
+              )}
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      {/* Two Column Section: Top Domains & Top Clients */}
+      <div className="two-col-grid">
+        {/* Top Domains Card */}
+        <section className="panel insight-card">
+          <div className="panel-header">
+            <div className="panel-title-group">
+              <div className="panel-icon-badge">
+                <Activity size={18} />
+              </div>
+              <div>
+                <h2>Top Domains</h2>
+                <p className="panel-subtitle">Most active hostnames queried across the network</p>
+              </div>
+            </div>
+
+            <div className="segmented-control">
+              <button
+                className={`segment-btn ${domainTab === 'all' ? 'active' : ''}`}
+                onClick={() => setDomainTab('all')}
+              >
+                All
+              </button>
+              <button
+                className={`segment-btn ${domainTab === 'blocked' ? 'active' : ''}`}
+                onClick={() => setDomainTab('blocked')}
+              >
+                Blocked
+              </button>
+              <button
+                className={`segment-btn ${domainTab === 'allowed' ? 'active' : ''}`}
+                onClick={() => setDomainTab('allowed')}
+              >
+                Allowed
+              </button>
+            </div>
+          </div>
+
+          <div className="panel-search-bar">
+            <Search size={14} className="search-icon" />
+            <input
+              type="text"
+              placeholder="Filter top domains…"
+              value={domainFilter}
+              onChange={(e) => setDomainFilter(e.target.value)}
+              className="search-input"
+            />
+            {domainFilter && (
+              <button
+                type="button"
+                className="clear-search-btn"
+                aria-label="Clear filter"
+                onClick={() => setDomainFilter('')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          <div className="insight-list">
+            {activeDomainList.length === 0 ? (
+              <p className="empty">
+                {requested.isLoading ? 'Loading domains…' : 'No domains found in this period.'}
+              </p>
+            ) : (
+              activeDomainList.map((item, idx) => {
+                const pct = Math.max(4, Math.round((item.count / maxDomainCount) * 100))
+                const isBlockedTab = domainTab === 'blocked'
+                return (
+                  <div key={item.domain} className="insight-row">
+                    <span className="rank-badge">{idx + 1}</span>
+
+                    <div className="insight-info">
+                      <div className="insight-domain-line">
+                        <span className="insight-name" title={item.domain}>
+                          {item.domain}
+                        </span>
+                        <button
+                          className="icon-action-btn"
+                          title="Copy domain"
+                          onClick={() => copyDomain(item.domain)}
+                        >
+                          <Copy size={12} />
+                        </button>
+                        {onNavigate && (
+                          <button
+                            className="icon-action-btn"
+                            title="Inspect in Query Log"
+                            onClick={() => onNavigate('Query log', { search: item.domain })}
+                          >
+                            <ExternalLink size={12} />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Visual Volume Bar */}
+                      <div className="insight-bar-bg">
+                        <div
+                          className={`insight-bar-fill ${isBlockedTab ? 'fill-block' : 'fill-allow'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="insight-actions">
+                      <span className="count-badge">{fmt(item.count)}</span>
+
+                      {/* Quick Block / Quick Allow Action */}
+                      {isBlockedTab ? (
+                        <button
+                          className="btn-quick-action allow"
+                          title="Whitelist domain"
+                          disabled={ruleMutation.isPending}
+                          onClick={() =>
+                            ruleMutation.mutate({ domain: item.domain, kind: 'allow' })
+                          }
+                        >
+                          <CheckCircle size={13} />
+                          <span>Allow</span>
+                        </button>
+                      ) : (
+                        <button
+                          className="btn-quick-action block"
+                          title="Block domain"
+                          disabled={ruleMutation.isPending}
+                          onClick={() =>
+                            ruleMutation.mutate({ domain: item.domain, kind: 'deny' })
+                          }
+                        >
+                          <Ban size={13} />
+                          <span>Block</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Top Clients Card */}
+        <section className="panel insight-card">
+          <div className="panel-header">
+            <div className="panel-title-group">
+              <div className="panel-icon-badge">
+                <Laptop size={18} />
+              </div>
+              <div>
+                <h2>Client Devices</h2>
+                <p className="panel-subtitle">Query distribution per configured or detected client</p>
+              </div>
+            </div>
+
+            <div className="segmented-control">
+              <button
+                className={`segment-btn ${clientTab === 'total' ? 'active' : ''}`}
+                onClick={() => setClientTab('total')}
+              >
+                Volume
+              </button>
+              <button
+                className={`segment-btn ${clientTab === 'blocked' ? 'active' : ''}`}
+                onClick={() => setClientTab('blocked')}
+              >
+                Blocked
+              </button>
+              <button
+                className={`segment-btn ${clientTab === 'allowed' ? 'active' : ''}`}
+                onClick={() => setClientTab('allowed')}
+              >
+                Allowed
+              </button>
+            </div>
+          </div>
+
+          <div className="insight-list">
+            {activeClientList.length === 0 ? (
+              <p className="empty">
+                {clients.isLoading ? 'Loading client data…' : 'No client activity recorded yet.'}
+              </p>
+            ) : (
+              activeClientList.map((c, idx) => {
+                const val =
+                  clientTab === 'total' ? c.total : clientTab === 'blocked' ? c.blocked : c.allowed
+                const pct = Math.max(4, Math.round((val / maxClientVal) * 100))
+                const clientBlockRate = c.total > 0 ? (c.blocked / c.total) * 100 : 0
+                return (
+                  <div key={c.name} className="insight-row">
+                    <span className="rank-badge">{idx + 1}</span>
+
+                    <div className="insight-info">
+                      <div className="insight-domain-line">
+                        <span className="insight-name" title={c.name}>
+                          {c.name}
+                        </span>
+                        {onNavigate && (
+                          <button
+                            className="icon-action-btn"
+                            title="Inspect client queries"
+                            onClick={() => onNavigate('Query log', { search: c.name })}
+                          >
+                            <ExternalLink size={12} />
+                          </button>
+                        )}
+                        <span className="client-rate-pill">
+                          {clientBlockRate.toFixed(0)}% blocked
+                        </span>
+                      </div>
+
+                      <div className="insight-bar-bg">
+                        <div
+                          className={`insight-bar-fill ${clientTab === 'blocked' ? 'fill-block' : 'fill-allow'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="insight-actions">
+                      <span className="count-badge">{fmt(val)}</span>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* DNS Cache Panel */}
+      <CachePanel />
+    </div>
+  )
+}
+
+// Custom Recharts Tooltip
+function CustomTooltip({ active, payload, label }: any) {
+  if (!active || !payload || !payload.length) return null
+  const data = payload[0]?.payload
+  if (!data) return null
+
+  const timeStr = new Date(Number(label)).toLocaleString()
+  const total = data.total ?? 0
+  const blocked = data.blocked ?? 0
+  const allowed = Math.max(0, total - blocked)
+  const blockPercent = total > 0 ? ((blocked / total) * 100).toFixed(1) : '0.0'
+
+  return (
+    <div className="chart-tooltip">
+      <div className="tooltip-time">{timeStr}</div>
+      <div className="tooltip-row">
+        <span className="tooltip-dot dot-allow" />
+        <span className="tooltip-label">Allowed Queries:</span>
+        <span className="tooltip-value">{fmt(allowed)}</span>
+      </div>
+      <div className="tooltip-row">
+        <span className="tooltip-dot dot-block" />
+        <span className="tooltip-label">Blocked Queries:</span>
+        <span className="tooltip-value">{fmt(blocked)}</span>
+      </div>
+      <div className="tooltip-divider" />
+      <div className="tooltip-row tooltip-total">
+        <span className="tooltip-label">Total in interval:</span>
+        <span className="tooltip-value">{fmt(total)}</span>
+      </div>
+      <div className="tooltip-block-rate">
+        <span>Block Ratio:</span>
+        <span className="badge badge-block">{blockPercent}%</span>
+      </div>
+    </div>
+  )
+}

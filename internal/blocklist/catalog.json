@@ -1,0 +1,149 @@
+[
+  {
+    "id": "malware",
+    "name": "Malware, Phishing & Scams",
+    "description": "Blocks active malware C2, ransomware, phishing, and scam/trap domains.",
+    "group": "Safety & Security",
+    "icon": "shield-alert",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/malware-tif.txt"
+      },
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/malware-fake.txt"
+      }
+    ]
+  },
+  {
+    "id": "doh_bypass",
+    "name": "DNS / VPN / Proxy Bypass",
+    "description": "Blocks public DoH resolvers, VPN endpoints, Tor, and proxy bypass services.",
+    "group": "Safety & Security",
+    "icon": "lock",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/doh-bypass.txt"
+      }
+    ]
+  },
+  {
+    "id": "crypto",
+    "name": "Cryptojacking & Crypto",
+    "description": "Blocks browser cryptominers and crypto-related domains.",
+    "group": "Safety & Security",
+    "icon": "coins",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/crypto.txt"
+      }
+    ]
+  },
+  {
+    "id": "adult",
+    "name": "Adult & Pornography",
+    "description": "Blocks adult, NSFW, cam, and sexually explicit websites.",
+    "group": "Content & Parental Controls",
+    "icon": "eye-off",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/adult.txt"
+      }
+    ]
+  },
+  {
+    "id": "gambling",
+    "name": "Gambling & Betting",
+    "description": "Blocks online casinos, sportsbooks, poker, and betting sites.",
+    "group": "Content & Parental Controls",
+    "icon": "dice",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/gambling.txt"
+      }
+    ]
+  },
+  {
+    "id": "piracy",
+    "name": "Piracy & Torrents",
+    "description": "Blocks torrent trackers, warez, and illegal streaming/download hubs.",
+    "group": "Content & Parental Controls",
+    "icon": "ban",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/piracy.txt"
+      }
+    ]
+  },
+  {
+    "id": "drugs",
+    "name": "Drugs & Vaping",
+    "description": "Blocks illicit drug and controlled-substance marketplaces.",
+    "group": "Content & Parental Controls",
+    "icon": "pill",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/drugs.txt"
+      }
+    ]
+  },
+  {
+    "id": "dating",
+    "name": "Dating",
+    "description": "Blocks online dating sites and matchmaking platforms.",
+    "group": "Content & Parental Controls",
+    "icon": "heart",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/dating.txt"
+      }
+    ]
+  },
+  {
+    "id": "fakenews",
+    "name": "Misinformation & Fake News",
+    "description": "Blocks known disinformation and clickbait fake-news domains.",
+    "group": "Content & Parental Controls",
+    "icon": "newspaper",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/fakenews.txt"
+      }
+    ]
+  },
+  {
+    "id": "social",
+    "name": "Social Media",
+    "description": "Blocks major social networks such as Facebook, Instagram, TikTok, X, and Snapchat.",
+    "group": "Productivity & Focus",
+    "icon": "users",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/social.txt"
+      }
+    ]
+  },
+  {
+    "id": "gaming",
+    "name": "Gaming",
+    "description": "Blocks online game stores, launchers, and matchmaking platforms.",
+    "group": "Productivity & Focus",
+    "icon": "gamepad",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/gaming.txt"
+      }
+    ]
+  },
+  {
+    "id": "streaming",
+    "name": "Video & Streaming",
+    "description": "Blocks TikTok and major video/streaming domains for distraction-free focus.",
+    "group": "Productivity & Focus",
+    "icon": "play",
+    "feeds": [
+      {
+        "url": "https://downloads.blockerd.app/lists/categories/streaming.txt"
+      }
+    ]
+  }
+]

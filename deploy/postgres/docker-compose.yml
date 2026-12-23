@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: blockerd-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: blockerd
+      POSTGRES_USER: blockerd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-to-a-strong-password}
+      TZ: America/Los_Angeles
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=100
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=1GB
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockerd -d blockerd"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

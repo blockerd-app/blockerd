@@ -1,0 +1,155 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, Rule } from '../api'
+import { useToast } from '../components/Toast'
+import { ShieldCheck, Plus, Trash2, Globe, Laptop } from 'lucide-react'
+
+// The client's own view: rules that apply to this device.
+export default function MyRules() {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [domain, setDomain] = useState('')
+  const [kind, setKind] = useState<Rule['kind']>('deny')
+  const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules, refetchInterval: 5000 })
+
+  const done = () => {
+    qc.invalidateQueries({ queryKey: ['rules'] })
+    qc.invalidateQueries({ queryKey: ['summary'] })
+  }
+
+  const add = useMutation({
+    mutationFn: () => api.addRule({ domain: domain.trim(), kind, scope: 'self' }),
+    onSuccess: () => {
+      toast.success(`Rule created: ${kind === 'deny' ? 'Blocked' : 'Allowed'} ${domain.trim()}`)
+      setDomain('')
+      done()
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to add rule')
+    },
+  })
+
+  const del = useMutation({
+    mutationFn: api.deleteRule,
+    onSuccess: () => {
+      toast.info('Rule removed')
+      done()
+    },
+  })
+
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <div className="panel-title-group">
+          <div className="panel-icon-badge">
+            <ShieldCheck size={18} />
+          </div>
+          <div>
+            <h2>My Device Rules</h2>
+            <p className="panel-subtitle">Custom filtering rules applied specifically to this device</p>
+          </div>
+        </div>
+      </div>
+
+      <p className="hint">
+        Rules you add here apply to this device only. Use <code>example.com</code>, <code>*.example.com</code> or <code>/regex/</code>.
+      </p>
+
+      <div className="bar">
+        <input
+          className="grow form-input"
+          placeholder="example.com, *.example.com or /regex/"
+          value={domain}
+          onChange={(e) => setDomain(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && domain.trim() && !add.isPending) {
+              add.mutate()
+            }
+          }}
+        />
+        <select
+          className="select-input"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as Rule['kind'])}
+        >
+          <option value="deny">Block</option>
+          <option value="allow">Allow</option>
+        </select>
+        <button
+          className="btn btn-primary"
+          disabled={!domain.trim() || add.isPending}
+          onClick={() => add.mutate()}
+        >
+          <Plus size={14} />
+          <span>Add rule</span>
+        </button>
+      </div>
+
+      {add.error && <p className="error">{(add.error as Error).message}</p>}
+      {del.error && <p className="error">{(del.error as Error).message}</p>}
+
+      {!rules.data?.length ? (
+        <p className="empty">No rules configured for this device.</p>
+      ) : (
+        <div className="table-responsive" style={{ marginTop: 16 }}>
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Pattern</th>
+                <th>Action</th>
+                <th>Managed By</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rules.data.map((r) => (
+                <tr key={r.id}>
+                  <td className="domain cell-domain">
+                    <code>{r.domain}</code>
+                  </td>
+                  <td>
+                    {r.kind === 'allow' ? (
+                      <span className="badge badge-allow">Allow</span>
+                    ) : (
+                      <span className="badge badge-block">Block</span>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {r.global ? (
+                      <span
+                        className="badge badge-neutral"
+                        title="Network-wide rule managed by admin"
+                      >
+                        <Globe size={11} />
+                        <span>Network-wide</span>
+                      </span>
+                    ) : (
+                      <span
+                        className="badge badge-device"
+                        title="Rule managed by this device"
+                      >
+                        <Laptop size={11} />
+                        <span>This device</span>
+                      </span>
+                    )}
+                  </td>
+                  <td className="text-right">
+                    {!r.global && (
+                      <button
+                        className="btn-icon-table ghost"
+                        title="Remove rule"
+                        onClick={() => del.mutate(r.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,746 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, LicenseStatus, Query, token } from '../api'
+import { useToast } from '../components/Toast'
+import { proExt } from '@pro-ext'
+import Modal from '../components/Modal'
+import DatePicker from '../components/DatePicker'
+import {
+  Search,
+  RefreshCw,
+  Play,
+  Pause,
+  RotateCcw,
+  Ban,
+  CheckCircle,
+  Sparkles,
+  Zap,
+  ArrowUpRight,
+  Lock,
+  ShieldBan,
+  Trash2,
+  Clock,
+  Calendar,
+} from 'lucide-react'
+
+const PAGE_SIZE = 100
+const BLOCK = 10 // page numbers shown at once
+
+interface QueryLogProps {
+  initialSearch?: string
+  license?: LicenseStatus
+  proAvailable?: boolean
+  readOnly?: boolean
+  onOpenUpgrade?: () => void
+}
+
+function formatUpstream(raw: string): string {
+  const s = raw.trim()
+  if (s.startsWith('https://') || s.startsWith('http://')) {
+    try {
+      const u = new URL(s)
+      return `${u.host} (DoH)`
+    } catch {
+      return s
+    }
+  }
+  return s
+}
+
+function QueryStatusCell({ row }: { row: Query }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number; openUp: boolean }>({
+    top: 0,
+    left: 0,
+    openUp: false,
+  })
+  const triggerRef = useRef<HTMLSpanElement>(null)
+
+  const isDoH = !!row.upstream && (row.upstream.startsWith('https://') || row.upstream.startsWith('http://'))
+  const answers = row.answer
+    ? row.answer
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : []
+
+  const show = () => {
+    const el = triggerRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const tipW = 260
+    const estH = 140
+    const openUp = window.innerHeight - rect.bottom < estH && rect.top > estH
+    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - 12))
+    setPos({
+      top: openUp ? rect.top - 8 : rect.bottom + 8,
+      left,
+      openUp,
+    })
+    setOpen(true)
+  }
+
+  return (
+    <div className="qstatus-cell">
+      <span
+        ref={triggerRef}
+        tabIndex={0}
+        className={`qstatus-pill ${row.blocked ? 'blocked' : row.cached ? 'cached' : 'forwarded'}`}
+        onMouseEnter={show}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={show}
+        onBlur={() => setOpen(false)}
+      >
+        {row.blocked ? (
+          <>
+            <ShieldBan size={13} />
+            <span>Blocked</span>
+          </>
+        ) : row.cached ? (
+          <>
+            <Zap size={13} />
+            <span>Cached</span>
+          </>
+        ) : (
+          <>
+            <ArrowUpRight size={13} />
+            <span>Forwarded</span>
+            {isDoH && <Lock size={10} className="qstatus-doh-icon" />}
+          </>
+        )}
+      </span>
+      <span className="qstatus-latency">{row.ms.toFixed(1)} ms</span>
+
+      {open &&
+        createPortal(
+          <div
+            className="qstatus-tooltip"
+            role="tooltip"
+            style={{
+              top: pos.top,
+              left: pos.left,
+              transform: pos.openUp ? 'translateY(-100%)' : undefined,
+            }}
+          >
+            <div className="qstatus-tip-title">
+              {row.blocked
+                ? 'Blocked by DNS Filter'
+                : row.cached
+                  ? 'Served from Local Cache'
+                  : 'Forwarded to Upstream DNS'}
+            </div>
+
+            <div className="qstatus-tip-rows">
+              {row.blocked ? (
+                <div className="qstatus-tip-row">
+                  <span className="qstatus-tip-k">Response</span>
+                  <span className="qstatus-tip-v">
+                    <code>{row.answer || '0.0.0.0 (Sinkhole)'}</code>
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {!row.cached && row.upstream && (
+                    <div className="qstatus-tip-row">
+                      <span className="qstatus-tip-k">Upstream</span>
+                      <span className="qstatus-tip-v">
+                        <code>{formatUpstream(row.upstream)}</code>
+                      </span>
+                    </div>
+                  )}
+                  <div className="qstatus-tip-row">
+                    <span className="qstatus-tip-k">Resolved</span>
+                    <span className="qstatus-tip-v">
+                      {answers.length > 0 ? (
+                        <span className="qstatus-tip-ips">
+                          {answers.map((a) => (
+                            <code key={a}>{a}</code>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="qstatus-tip-muted">No IP records</span>
+                      )}
+                    </span>
+                  </div>
+                </>
+              )}
+              <div className="qstatus-tip-row">
+                <span className="qstatus-tip-k">Latency</span>
+                <span className="qstatus-tip-v">{row.ms.toFixed(1)} ms</span>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}
+
+export default function QueryLog({ initialSearch, license, proAvailable = proExt.proEnabled, readOnly = false, onOpenUpgrade }: QueryLogProps = {}) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [page, setPage] = useState(1)
+  const [input, setInput] = useState(initialSearch ?? '')
+  const [search, setSearch] = useState(initialSearch ?? '')
+  const [status, setStatus] = useState<'' | '1' | '0'>('')
+  const [live, setLive] = useState(true)
+  const [fresh, setFresh] = useState<Query[]>([])
+  const [explainRow, setExplainRow] = useState<{ domain: string; qtype: string } | null>(null)
+  const [manageOpen, setManageOpen] = useState(false)
+  const [retainDays, setRetainDays] = useState(30)
+  const [pruneNow, setPruneNow] = useState(true)
+  const [beforeDate, setBeforeDate] = useState('')
+  const [confirmAll, setConfirmAll] = useState(false)
+
+  // Search on the server, after a short pause in typing.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(input.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [input])
+
+  useEffect(() => {
+    if (initialSearch !== undefined) {
+      setInput(initialSearch)
+      setSearch(initialSearch)
+      setPage(1)
+    }
+  }, [initialSearch])
+
+  const data = useQuery({
+    queryKey: ['queries', page, search, status],
+    queryFn: () => api.queries({ page, search, blocked: status }),
+    placeholderData: keepPreviousData,
+  })
+
+  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false }) // admin only
+  const names: Record<string, string> = Object.fromEntries(
+    clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c.name])) ?? []
+  )
+
+  const admin = clients.isSuccess && !readOnly
+
+  const retentionQ = useQuery({
+    queryKey: ['query-retention'],
+    queryFn: api.queryRetention,
+    enabled: admin,
+  })
+
+  useEffect(() => {
+    if (retentionQ.data?.retain_days) {
+      setRetainDays(retentionQ.data.retain_days)
+    }
+  }, [retentionQ.data?.retain_days])
+
+  const invalidateAfterPrune = () => {
+    setFresh([])
+    setPage(1)
+    qc.invalidateQueries({ queryKey: ['queries'] })
+    qc.invalidateQueries({ queryKey: ['summary'] })
+    qc.invalidateQueries({ queryKey: ['timeline'] })
+    qc.invalidateQueries({ queryKey: ['top'] })
+    qc.invalidateQueries({ queryKey: ['clients-stats'] })
+  }
+
+  const saveRetention = useMutation({
+    mutationFn: () => api.setQueryRetention(retainDays, pruneNow),
+    onSuccess: (res) => {
+      qc.setQueryData(['query-retention'], res)
+      if (pruneNow) {
+        invalidateAfterPrune()
+      }
+      const extra =
+        pruneNow && typeof res.deleted === 'number'
+          ? ` (${res.deleted.toLocaleString()} older entries pruned)`
+          : ''
+      toast.success(`Log retention saved: ${res.retain_days} day${res.retain_days === 1 ? '' : 's'}${extra}`)
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to save retention policy')
+    },
+  })
+
+  const clearLogs = useMutation({
+    mutationFn: (opts: {
+      scope?: 'all'
+      older_than_days?: number
+      older_than_hours?: number
+      before?: string
+      label: string
+    }) => api.clearQueries(opts),
+    onSuccess: (res, vars) => {
+      invalidateAfterPrune()
+      setConfirmAll(false)
+      toast.success(`Cleared ${res.deleted.toLocaleString()} query log ${res.deleted === 1 ? 'entry' : 'entries'} (${vars.label})`)
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to clear query logs')
+    },
+  })
+
+  const clearRow = async (domain: string) => {
+    try {
+      const r = await api.clearHost(domain)
+      toast.success(
+        `Purged ${r.removed} cached ${r.removed === 1 ? 'record' : 'records'} for ${domain}`
+      )
+      qc.invalidateQueries({ queryKey: ['cache'] })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const ruleMutation = useMutation({
+    mutationFn: (r: { domain: string; kind: 'allow' | 'deny' }) =>
+      api.addRule({ domain: r.domain, kind: r.kind, scope: admin ? 'all' : 'self' }),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.kind === 'deny'
+          ? `Rule added: Blocked ${vars.domain}`
+          : `Rule added: Allowed ${vars.domain}`
+      )
+      qc.invalidateQueries({ queryKey: ['rules'] })
+      qc.invalidateQueries({ queryKey: ['summary'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to update rule')
+    },
+  })
+
+  // New queries stream in only on the first, unfiltered page
+  const streaming = live && page === 1 && !search && !status
+  useEffect(() => {
+    setFresh([])
+  }, [data.dataUpdatedAt])
+
+  useEffect(() => {
+    if (!streaming) return
+    const es = new EventSource(
+      '/api/stream' + (token() ? `?token=${encodeURIComponent(token())}` : '')
+    )
+    es.onmessage = (e) => setFresh((r) => [JSON.parse(e.data) as Query, ...r].slice(0, PAGE_SIZE))
+    return () => es.close()
+  }, [streaming])
+
+  const loaded = data.data?.rows ?? []
+  const rows = (streaming ? [...fresh, ...loaded] : loaded).slice(0, PAGE_SIZE)
+  const total = data.data?.total ?? 0
+  const capped = data.data?.capped ?? false
+  const pages = Math.max(Math.ceil(total / PAGE_SIZE), page, 1)
+  const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const last = (page - 1) * PAGE_SIZE + loaded.length
+
+  const blockStart = Math.floor((page - 1) / BLOCK) * BLOCK + 1
+  const blockEnd = Math.min(blockStart + BLOCK - 1, pages)
+  const nums = Array.from({ length: blockEnd - blockStart + 1 }, (_, i) => blockStart + i)
+  const moreBefore = blockStart > 1
+  const moreAfter = blockEnd < pages || (capped && loaded.length === PAGE_SIZE)
+
+  return (
+    <section className="panel query-log-panel">
+      <div className="panel-header">
+        <div className="panel-title-group">
+          <h2>Query Inspection Log</h2>
+          <p className="panel-subtitle">Real-time and historic DNS traffic inspection</p>
+        </div>
+
+        <div className="log-status-badge">
+          {streaming ? (
+            <span className="live-indicator">
+              <span className="live-dot" />
+              <span>Streaming Live</span>
+            </span>
+          ) : (
+            <span className="static-indicator">Snapshot View</span>
+          )}
+        </div>
+      </div>
+
+      <div className="table-toolbar">
+        <div className="search-input-wrapper">
+          <Search size={15} className="search-icon" />
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search domain or hostname…"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+          {input && (
+            <button
+              type="button"
+              className="clear-search-btn"
+              aria-label="Clear search"
+              onClick={() => setInput('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <select
+          aria-label="Result Filter"
+          className="select-input"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as '' | '1' | '0')
+            setPage(1)
+          }}
+        >
+          <option value="">All Results</option>
+          <option value="1">Blocked Only</option>
+          <option value="0">Allowed Only</option>
+        </select>
+
+        <button
+          className={`btn ${live ? 'btn-secondary' : 'btn-primary'}`}
+          onClick={() => setLive(!live)}
+          disabled={page !== 1 || !!search || !!status}
+          title={
+            page !== 1 || !!search || !!status
+              ? 'Live streaming only runs on page 1 with no filters'
+              : undefined
+          }
+        >
+          {live ? <Pause size={14} /> : <Play size={14} />}
+          <span>{live ? 'Pause Stream' : 'Resume Stream'}</span>
+        </button>
+
+        <button
+          className="btn btn-ghost"
+          onClick={() => {
+            setFresh([])
+            data.refetch()
+            toast.info('Query log refreshed')
+          }}
+          title="Refresh queries"
+        >
+          <RefreshCw size={14} className={data.isFetching ? 'spin' : ''} />
+          <span>Refresh</span>
+        </button>
+
+        {admin && (
+          <button
+            className="btn btn-ghost"
+            onClick={() => {
+              setConfirmAll(false)
+              setManageOpen(true)
+            }}
+            title="Configure log retention or clear query history"
+          >
+            <Trash2 size={14} />
+            <span>Manage Logs</span>
+          </button>
+        )}
+      </div>
+
+      <div className="table-responsive">
+        <table className="modern-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Client</th>
+              <th>Domain</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th className="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.time}-${r.domain}-${i}`} className={r.blocked ? 'row-blocked' : ''}>
+                <td className="cell-time">{new Date(r.time).toLocaleTimeString()}</td>
+                <td className="cell-client">
+                  <span className="client-pill">{names[r.client] ?? r.client}</span>
+                </td>
+                <td className="domain cell-domain">
+                  <code>{r.domain}</code>
+                </td>
+                <td>
+                  <span className="qtype-badge">{r.qtype}</span>
+                </td>
+                <td>
+                  <QueryStatusCell row={r} />
+                </td>
+                <td className="text-right">
+                  <div className="qlog-actions">
+                    {proAvailable && proExt.DomainExplainModal && (
+                      <button
+                        type="button"
+                        className="qaction-btn explain"
+                        title={license?.licensed ? 'Explain this domain with AI' : 'AI Domain Explainer (Blocker Pro)'}
+                        aria-label={`Explain ${r.domain} with AI`}
+                        onClick={() => setExplainRow({ domain: r.domain, qtype: r.qtype })}
+                      >
+                        <Sparkles size={14} />
+                      </button>
+                    )}
+                    {!readOnly && (
+                      r.blocked ? (
+                        <button
+                          type="button"
+                          className="qaction-btn allow"
+                          title="Allow this domain"
+                          aria-label={`Allow ${r.domain}`}
+                          disabled={ruleMutation.isPending}
+                          onClick={() => ruleMutation.mutate({ domain: r.domain, kind: 'allow' })}
+                        >
+                          <CheckCircle size={14} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="qaction-btn block"
+                          title="Block this domain"
+                          aria-label={`Block ${r.domain}`}
+                          disabled={ruleMutation.isPending}
+                          onClick={() => ruleMutation.mutate({ domain: r.domain, kind: 'deny' })}
+                        >
+                          <Ban size={14} />
+                        </button>
+                      )
+                    )}
+                    {admin &&
+                      (!r.blocked ? (
+                        <button
+                          type="button"
+                          className="qaction-btn purge"
+                          title="Purge cached DNS record for this host"
+                          aria-label={`Purge cache for ${r.domain}`}
+                          onClick={() => clearRow(r.domain)}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      ) : (
+                        <span className="qaction-spacer" aria-hidden="true" />
+                      ))}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {!rows.length && (
+        <div className="empty-state">
+          <p className="empty">{data.isFetching ? 'Loading queries…' : 'No queries match your search filter.'}</p>
+        </div>
+      )}
+
+      <div className="pager-bar">
+        <span className="pager-info">
+          {total
+            ? `Showing ${first.toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}${capped ? '+' : ''}`
+            : ''}
+        </span>
+        <div className="pages">
+          <button
+            className="btn btn-sm btn-secondary"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </button>
+          {moreBefore && (
+            <button
+              className="btn btn-sm btn-ghost"
+              aria-label={`Pages before ${blockStart}`}
+              onClick={() => setPage(blockStart - 1)}
+            >
+              …
+            </button>
+          )}
+          {nums.map((n) => (
+            <button
+              key={n}
+              className={`page-num-btn ${n === page ? 'current' : ''}`}
+              aria-current={n === page ? 'page' : undefined}
+              onClick={() => setPage(n)}
+            >
+              {n}
+            </button>
+          ))}
+          {moreAfter && (
+            <button
+              className="btn btn-sm btn-ghost"
+              aria-label={`Pages after ${blockEnd}`}
+              onClick={() => setPage(blockEnd + 1)}
+            >
+              …
+            </button>
+          )}
+          <button
+            className="btn btn-sm btn-secondary"
+            disabled={loaded.length < PAGE_SIZE || (!capped && page >= pages)}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
+      {proAvailable && proExt.DomainExplainModal && (
+        <proExt.DomainExplainModal
+          domain={explainRow?.domain ?? null}
+          qtype={explainRow?.qtype}
+          onClose={() => setExplainRow(null)}
+          license={license}
+          admin={admin}
+          onOpenUpgrade={() => onOpenUpgrade?.()}
+        />
+      )}
+
+      <Modal
+        isOpen={manageOpen}
+        onClose={() => {
+          setManageOpen(false)
+          setConfirmAll(false)
+        }}
+        title="Manage Query Logs"
+        maxWidth="520px"
+      >
+        <div className="log-manage-body">
+          <div className="log-manage-section">
+            <div className="log-manage-heading">
+              <Clock size={15} />
+              <span>Automatic Retention</span>
+            </div>
+            <p className="log-manage-desc">
+              BlockerD automatically prunes query logs and threat events older than this window every 6 hours.
+            </p>
+            <div className="log-manage-row">
+              <select
+                className="select-input"
+                aria-label="Log retention period"
+                value={retainDays}
+                onChange={(e) => setRetainDays(Number(e.target.value))}
+                disabled={saveRetention.isPending}
+              >
+                <option value={1}>1 day (24 hours)</option>
+                <option value={7}>7 days (1 week)</option>
+                <option value={14}>14 days (2 weeks)</option>
+                <option value={30}>30 days (1 month)</option>
+                <option value={90}>90 days (3 months)</option>
+                <option value={180}>180 days (6 months)</option>
+                <option value={365}>365 days (1 year)</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={saveRetention.isPending}
+                onClick={() => saveRetention.mutate()}
+              >
+                {saveRetention.isPending ? 'Saving…' : 'Save policy'}
+              </button>
+            </div>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={pruneNow}
+                onChange={(e) => setPruneNow(e.target.checked)}
+              />
+              <span>Prune logs older than {retainDays} day{retainDays === 1 ? '' : 's'} immediately</span>
+            </label>
+          </div>
+
+          <div className="log-manage-section">
+            <div className="log-manage-heading">
+              <Calendar size={15} />
+              <span>Clear Logs by Age or Date</span>
+            </div>
+            <p className="log-manage-desc">
+              Remove older query history immediately while keeping recent entries intact.
+            </p>
+            <div className="log-manage-presets">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={clearLogs.isPending}
+                onClick={() => clearLogs.mutate({ older_than_hours: 24, label: 'older than 24h' })}
+              >
+                Older than 24 hours
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={clearLogs.isPending}
+                onClick={() => clearLogs.mutate({ older_than_days: 7, label: 'older than 1 week' })}
+              >
+                Older than 1 week
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={clearLogs.isPending}
+                onClick={() => clearLogs.mutate({ older_than_days: 30, label: 'older than 1 month' })}
+              >
+                Older than 1 month
+              </button>
+            </div>
+
+            <div className="log-manage-row" style={{ marginTop: 10 }}>
+              <DatePicker
+                value={beforeDate}
+                onChange={setBeforeDate}
+                placeholder="Pick a cutoff date…"
+                disabled={clearLogs.isPending}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={clearLogs.isPending || !beforeDate}
+                onClick={() => clearLogs.mutate({ before: beforeDate, label: `before ${beforeDate}` })}
+              >
+                Clear before date
+              </button>
+            </div>
+          </div>
+
+          <div className="log-manage-section log-manage-danger">
+            <div className="log-manage-heading">
+              <Trash2 size={15} />
+              <span>Clear All Query Logs</span>
+            </div>
+            <p className="log-manage-desc">
+              Permanently wipe the entire query log history and reset dashboard counters. Blocklists, custom rules, clients, and Local DNS records are unaffected.
+            </p>
+            {!confirmAll ? (
+              <button
+                type="button"
+                className="btn btn-danger-outline btn-sm"
+                disabled={clearLogs.isPending}
+                onClick={() => setConfirmAll(true)}
+              >
+                <Trash2 size={14} />
+                <span>Clear all logs…</span>
+              </button>
+            ) : (
+              <div className="confirm-inline">
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={clearLogs.isPending}
+                  onClick={() => clearLogs.mutate({ scope: 'all', label: 'all logs' })}
+                >
+                  {clearLogs.isPending ? 'Clearing…' : 'Yes, delete all logs'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={clearLogs.isPending}
+                  onClick={() => setConfirmAll(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+    </section>
+  )
+}

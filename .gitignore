@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Build output (Makefile BUILD_DIR, plus the old name)
+build.noindex/
+build/
+*.pkg
+
+# Xcode / XcodeGen / sourcekit-lsp
+macos/Blocker.xcodeproj/
+macos/buildServer.json
+macos/.build/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Web UI
+web/node_modules/
+web/dist/
+
+# Local runtime files
+config.json
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+/web/tsconfig.tsbuildinfo
+/.data
+/Blocker-windows-amd64.zip
+/.wrangler/cache

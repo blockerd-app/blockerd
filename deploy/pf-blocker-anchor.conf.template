@@ -1,0 +1,2 @@
+rdr pass on en0 inet proto { tcp udp } from any to any port 53 -> 127.0.0.1 port __DNS_PORT__
+rdr pass on lo0 inet proto { tcp udp } from any to 127.0.0.1 port 53 -> 127.0.0.1 port __DNS_PORT__

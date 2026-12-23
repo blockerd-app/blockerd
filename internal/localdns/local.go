@@ -1,0 +1,425 @@
+// Package localdns answers the names a public resolver cannot: admin-defined
+// local records, LAN names (via conditional forwarding to the router), and
+// *.local (via multicast DNS).
+package localdns
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/miekg/dns"
+)
+
+// Settings is the small key/value store the daemon already has (store.Setting / SetSetting).
+type Settings interface {
+	Setting(key string) (string, error)
+	SetSetting(key, value string) error
+}
+
+const settingsKey = "local_dns"
+
+// Kind says how a query was answered, for the query log.
+type Kind string
+
+const (
+	KindRecord  Kind = "local-record"
+	KindBuiltin Kind = "builtin"
+	KindMDNS    Kind = "mdns"
+	KindForward Kind = "local-forward"
+	KindNoName  Kind = "local-nxdomain"
+)
+
+type stored struct {
+	Version int      `json:"version"`
+	Config  Config   `json:"config"`
+	Records []Record `json:"records"`
+}
+
+// Resolver resolves an outside name for a local CNAME (typically your normal upstream path).
+type Resolver func(name string, qtype uint16) ([]dns.RR, error)
+
+// Forwarder exchanges a conditionally-forwarded DNS query with upstream.
+type Forwarder func(req *dns.Msg, upstream string, timeout time.Duration) (*dns.Msg, error)
+
+type Local struct {
+	// ForwardTimeout and MDNSTimeout default to 2s and 1s. Set them before serving.
+	ForwardTimeout time.Duration
+	MDNSTimeout    time.Duration
+
+	table *Table
+	store Settings
+	self  []string
+
+	mu        sync.RWMutex
+	cfg       Config
+	resolve   Resolver
+	isSelf    func(string) bool
+	onChange  func()
+	forwarder Forwarder
+	// saveMu serializes read-modify-write cycles of the stored document.
+	saveMu sync.Mutex
+}
+
+// New loads the saved records and settings. self lists this resolver's own
+// listen addresses (used to refuse an Upstream that would loop). The returned
+// *Local is always usable: if the saved data is damaged, err says so and the
+// defaults and empty table are used.
+func New(store Settings, self ...string) (*Local, error) {
+	l := &Local{table: NewTable(), store: store, self: self, cfg: DefaultConfig()}
+	raw, err := store.Setting(settingsKey)
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return l, err
+	}
+	var s stored
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		return l, invalidf("saved local DNS data is damaged: %v", err)
+	}
+	if cfg, err := s.Config.normalize(self); err == nil {
+		l.cfg = cfg
+	}
+	if skipped := l.table.Replace(s.Records); skipped > 0 {
+		return l, invalidf("%d saved local DNS records were invalid and skipped", skipped)
+	}
+	return l, nil
+}
+
+func (l *Local) Config() Config {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	c := l.cfg
+	c.Domains = append([]string{}, c.Domains...)
+	return c
+}
+
+func (l *Local) Records() []Record { return l.table.List() }
+
+// SetResolver is optional. When a local CNAME points at an outside name, r is
+// called to resolve it and its answer is appended. Safe to call while serving.
+func (l *Local) SetResolver(r Resolver) {
+	l.mu.Lock()
+	l.resolve = r
+	l.mu.Unlock()
+}
+
+// SetIsSelf registers an optional predicate rejecting upstream addresses that
+// point back to this BlockerD server itself (including local LAN interface IPs).
+func (l *Local) SetIsSelf(fn func(string) bool) {
+	l.mu.Lock()
+	l.isSelf = fn
+	l.mu.Unlock()
+}
+
+// SetOnChange registers an optional callback invoked whenever records or config
+// change (e.g. to flush the DNS cache).
+func (l *Local) SetOnChange(fn func()) {
+	l.mu.Lock()
+	l.onChange = fn
+	l.mu.Unlock()
+}
+
+// SetForwarder registers an optional custom upstream forwarder (e.g. wrapped
+// with DNS forwarding-loop detection).
+func (l *Local) SetForwarder(fn Forwarder) {
+	l.mu.Lock()
+	l.forwarder = fn
+	l.mu.Unlock()
+}
+
+func (l *Local) notifyChange() {
+	l.mu.RLock()
+	fn := l.onChange
+	l.mu.RUnlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+// Reload re-reads saved local DNS records and config from the underlying store
+// (e.g. after an HA replica sync).
+func (l *Local) Reload() error {
+	l.saveMu.Lock()
+	defer l.saveMu.Unlock()
+	raw, err := l.store.Setting(settingsKey)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(raw) == "" {
+		l.mu.Lock()
+		l.cfg = DefaultConfig()
+		l.mu.Unlock()
+		l.table.Replace(nil)
+		l.notifyChange()
+		return nil
+	}
+	var s stored
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		return invalidf("saved local DNS data is damaged: %v", err)
+	}
+	if cfg, err := s.Config.normalize(l.self); err == nil {
+		l.mu.Lock()
+		l.cfg = cfg
+		l.mu.Unlock()
+	}
+	l.table.Replace(s.Records)
+	l.notifyChange()
+	return nil
+}
+
+func (l *Local) resolver() Resolver {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.resolve
+}
+
+func (l *Local) persist() error {
+	s := stored{Version: 1, Config: l.Config(), Records: l.table.List()}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return l.store.SetSetting(settingsKey, string(b))
+}
+
+// SetConfig validates, applies and saves new settings.
+func (l *Local) SetConfig(c Config) error {
+	c, err := c.normalize(l.self)
+	if err != nil {
+		return err
+	}
+	l.mu.RLock()
+	isSelf := l.isSelf
+	l.mu.RUnlock()
+	if c.Upstream != "" && isSelf != nil && isSelf(c.Upstream) {
+		return invalidf("upstream %s is this resolver itself, which would loop", c.Upstream)
+	}
+	l.saveMu.Lock()
+	defer l.saveMu.Unlock()
+	l.mu.Lock()
+	old := l.cfg
+	l.cfg = c
+	l.mu.Unlock()
+	if err := l.persist(); err != nil {
+		l.mu.Lock()
+		l.cfg = old
+		l.mu.Unlock()
+		return err
+	}
+	l.notifyChange()
+	return nil
+}
+
+// AddRecord validates, applies and saves a record.
+func (l *Local) AddRecord(r Record) (Record, error) {
+	l.saveMu.Lock()
+	defer l.saveMu.Unlock()
+	added, err := l.table.Add(r)
+	if err != nil {
+		return added, err
+	}
+	if err := l.persist(); err != nil {
+		l.table.Delete(added.ID)
+		return Record{}, err
+	}
+	l.notifyChange()
+	return added, nil
+}
+
+// DeleteRecord removes a record by ID.
+func (l *Local) DeleteRecord(id string) error {
+	l.saveMu.Lock()
+	defer l.saveMu.Unlock()
+	var removed Record
+	for _, r := range l.table.List() {
+		if r.ID == id {
+			removed = r
+		}
+	}
+	if !l.table.Delete(id) {
+		return &Error{ErrNotFound, "no such record"}
+	}
+	if err := l.persist(); err != nil {
+		_, _ = l.table.add(removed, removed.ID) // roll back
+		return err
+	}
+	l.notifyChange()
+	return nil
+}
+
+func (l *Local) forwardTimeout() time.Duration {
+	if l.ForwardTimeout > 0 {
+		return l.ForwardTimeout
+	}
+	return 2 * time.Second
+}
+
+func (l *Local) mdnsTimeout() time.Duration {
+	if l.MDNSTimeout > 0 {
+		return l.MDNSTimeout
+	}
+	return time.Second
+}
+
+// Serve answers req if it is a local question and reports how. When it returns
+// false nothing was written, and the caller continues with its normal pipeline
+// (blocklist, cache, public upstream).
+//
+// Order: admin records, built-in localhost, *.local (mDNS), conditional forwarding.
+func (l *Local) Serve(w dns.ResponseWriter, req *dns.Msg) (Kind, bool) {
+	if kind, _, ok := l.ServeRecordMsg(w, req); ok {
+		return kind, true
+	}
+	kind, _, ok := l.ServeDynamicMsg(w, req, true)
+	return kind, ok
+}
+
+// ServeRecordMsg answers admin-defined local DNS records (A, AAAA, CNAME,
+// wildcards, automatic reverse PTR) and built-in RFC 6761 localhost.
+func (l *Local) ServeRecordMsg(w dns.ResponseWriter, req *dns.Msg) (Kind, *dns.Msg, bool) {
+	if req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 || req.Question[0].Qclass != dns.ClassINET {
+		return "", nil, false
+	}
+	q := req.Question[0]
+	name := normName(q.Name)
+
+	// 1. records the admin defined
+	if rrs, tail, exists := l.table.Lookup(name, q.Qtype); exists {
+		if res := l.resolver(); tail != "" && res != nil && (q.Qtype == dns.TypeA || q.Qtype == dns.TypeAAAA) {
+			if ext, err := res(tail, q.Qtype); err == nil {
+				rrs = append(rrs, ext...)
+			}
+		}
+		m := l.reply(w, req, dns.RcodeSuccess, rrs, true)
+		return KindRecord, m, true
+	}
+	if q.Qtype == dns.TypePTR {
+		if names := l.table.Reverse(name); len(names) > 0 {
+			var rrs []dns.RR
+			for _, n := range names {
+				rrs = append(rrs, &dns.PTR{
+					Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: defaultTTL},
+					Ptr: dns.Fqdn(n),
+				})
+			}
+			m := l.reply(w, req, dns.RcodeSuccess, rrs, true)
+			return KindRecord, m, true
+		}
+	}
+
+	// 2. localhost, RFC 6761
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		var rrs []dns.RR
+		h := dns.RR_Header{Name: q.Name, Class: dns.ClassINET, Ttl: defaultTTL}
+		switch q.Qtype {
+		case dns.TypeA:
+			h.Rrtype = dns.TypeA
+			rrs = append(rrs, &dns.A{Hdr: h, A: net.IPv4(127, 0, 0, 1).To4()})
+		case dns.TypeAAAA:
+			h.Rrtype = dns.TypeAAAA
+			rrs = append(rrs, &dns.AAAA{Hdr: h, AAAA: net.IPv6loopback})
+		}
+		m := l.reply(w, req, dns.RcodeSuccess, rrs, true)
+		return KindBuiltin, m, true
+	}
+
+	return "", nil, false
+}
+
+// ServeDynamicMsg answers *.local (mDNS), LAN conditional forwarding, and
+// (when blockSingleLabel is true and no upstream is configured) single-label
+// NXDOMAIN protection so bare hostnames don't leak to public DNS.
+func (l *Local) ServeDynamicMsg(w dns.ResponseWriter, req *dns.Msg, blockSingleLabel bool) (Kind, *dns.Msg, bool) {
+	if req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 || req.Question[0].Qclass != dns.ClassINET {
+		return "", nil, false
+	}
+	q := req.Question[0]
+	name := normName(q.Name)
+	cfg := l.Config()
+
+	// 3. *.local belongs to multicast DNS
+	if cfg.MDNS && strings.HasSuffix(name, ".local") {
+		if q.Qtype != dns.TypeA && q.Qtype != dns.TypeAAAA {
+			m := l.reply(w, req, dns.RcodeSuccess, nil, false) // HTTPS/SVCB/TXT...: do not wait for a timeout
+			return KindMDNS, m, true
+		}
+		res := mdnsLookup(context.Background(), name, q.Qtype, l.mdnsTimeout())
+		if len(res.rrs) > 0 || res.nodata {
+			m := l.reply(w, req, dns.RcodeSuccess, res.rrs, false)
+			return KindMDNS, m, true
+		}
+		if !cfg.forwards(name) { // "local" is not one of the forwarded domains
+			m := l.reply(w, req, dns.RcodeNameError, nil, false)
+			return KindNoName, m, true
+		}
+	}
+
+	// 4. LAN names go to the router instead of the public resolvers
+	if cfg.forwards(name) {
+		m, ok := l.forward(w, req, cfg.Upstream)
+		return KindForward, m, ok
+	}
+	if blockSingleLabel && cfg.SingleLabel && cfg.Upstream == "" && name != "" && !strings.Contains(name, ".") {
+		m := l.reply(w, req, dns.RcodeNameError, nil, false) // never leak "nas" to public DNS
+		return KindNoName, m, true
+	}
+	return "", nil, false
+}
+
+func (l *Local) forward(w dns.ResponseWriter, req *dns.Msg, upstream string) (*dns.Msg, bool) {
+	l.mu.RLock()
+	fn := l.forwarder
+	l.mu.RUnlock()
+	if fn == nil {
+		fn = exchange
+	}
+	resp, err := fn(req, upstream, l.forwardTimeout())
+	if err != nil || resp == nil {
+		m := l.reply(w, req, dns.RcodeServerFailure, nil, false)
+		return m, true
+	}
+	resp.Id = req.Id
+	fit(w, req, resp)
+	_ = w.WriteMsg(resp)
+	return resp, true
+}
+
+// exchange asks upstream over UDP and retries over TCP if the answer was truncated.
+func exchange(req *dns.Msg, upstream string, timeout time.Duration) (*dns.Msg, error) {
+	c := &dns.Client{Net: "udp", Timeout: timeout}
+	resp, _, err := c.Exchange(req.Copy(), upstream)
+	if err == nil && resp.Truncated {
+		c.Net = "tcp"
+		resp, _, err = c.Exchange(req.Copy(), upstream)
+	}
+	return resp, err
+}
+
+func (l *Local) reply(w dns.ResponseWriter, req *dns.Msg, rcode int, rrs []dns.RR, authoritative bool) *dns.Msg {
+	m := new(dns.Msg)
+	m.SetReply(req)
+	m.Authoritative = authoritative
+	m.RecursionAvailable = true
+	m.Rcode = rcode
+	m.Answer = rrs
+	if o := req.IsEdns0(); o != nil {
+		m.SetEdns0(o.UDPSize(), false)
+	}
+	fit(w, req, m)
+	_ = w.WriteMsg(m)
+	return m
+}
+
+// fit truncates a UDP answer to what the client can accept.
+func fit(w dns.ResponseWriter, req, resp *dns.Msg) {
+	if _, ok := w.RemoteAddr().(*net.UDPAddr); !ok {
+		return
+	}
+	size := dns.MinMsgSize
+	if o := req.IsEdns0(); o != nil && int(o.UDPSize()) > size {
+		size = int(o.UDPSize())
+	}
+	resp.Truncate(size)
+}

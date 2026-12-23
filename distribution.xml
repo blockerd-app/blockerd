@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-script min-spec-version="1.0">
+    <title>BlockerD DNS &amp; App</title>
+    <options customize="allow" root-volume-only="true"/>
+    <pkg-ref id="app.blockerd.pkg"/>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="BlockerD App &amp; DNS Service">
+        <pkg-ref id="app.blockerd.pkg"/>
+    </choice>
+    <pkg-ref id="app.blockerd.pkg" version="1.0.0" auth="Root">BlockerComponent.pkg</pkg-ref>
+</installer-script>

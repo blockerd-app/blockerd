@@ -1,0 +1,722 @@
+import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, token } from './api'
+import Dashboard from './pages/Dashboard'
+import QueryLog from './pages/QueryLog'
+import Categories from './pages/Categories'
+import Lists from './pages/Lists'
+import Clients from './pages/Clients'
+import Rules from './pages/Rules'
+import Upstreams from './pages/Upstreams'
+import LocalDNS from './pages/LocalDNS'
+import MyRules from './pages/MyRules'
+import Modal from './components/Modal'
+import Transfer from './pages/Transfer'
+import { proExt } from '@pro-ext'
+import { useToast } from './components/Toast'
+import { useTheme } from "./useTheme";
+import {
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  LayoutDashboard,
+  Layers,
+  ListFilter,
+  Laptop,
+  Server,
+  SlidersHorizontal,
+  Key,
+  KeyRound,
+  Pause,
+  Play,
+  Clock,
+  User,
+  CloudSync,
+  Sun, 
+  Moon,
+  Sparkles,
+  Crown,
+  LogOut,
+  Eye,
+  AlertCircle,
+  Settings,
+  ChevronDown,
+  Check,
+  Globe,
+} from 'lucide-react'
+
+const PAUSES: [string, number][] = [
+  ['30 seconds', 30],
+  ['1 minute', 60],
+  ['5 minutes', 300],
+  ['15 minutes', 900],
+  ['30 minutes', 1800],
+  ['1 hour', 3600],
+  ['Until I resume', 0],
+]
+
+const ADMIN_TABS = [
+  { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'Query log', label: 'Query Log', icon: ListFilter },
+  { id: 'Threat Intel', label: 'Threat Intel', icon: Sparkles },
+  { id: 'Clients', label: 'Clients', icon: Laptop },
+  { id: 'Filtering', label: 'Filtering', icon: Shield },
+  { id: 'Settings', label: 'Settings', icon: Settings },
+]
+
+const FILTERING_SUBTABS = [
+  { id: 'Categories', label: 'Categories', desc: 'One-click content feeds', icon: Layers },
+  { id: 'Blocklists', label: 'Blocklists', desc: 'Host list subscriptions', icon: ShieldAlert },
+  { id: 'Allow & deny', label: 'Allow & Deny', desc: 'Custom domain rules', icon: SlidersHorizontal },
+] as const
+
+const SETTINGS_SUBTABS = [
+  { id: 'Upstream DNS', label: 'Upstream DNS', desc: 'Resolvers & DoH order', icon: Server },
+  { id: 'Local DNS', label: 'Local DNS', desc: 'Custom host records & LAN', icon: Globe },
+  { id: 'SSO & Access', label: 'SSO & Access', desc: 'OIDC, SAML & roles', icon: KeyRound },
+  { id: 'Backup & restore', label: 'Backup & Restore', desc: 'Export & import config', icon: CloudSync },
+] as const
+
+const CLIENT_TABS = [
+  { id: 'My queries', label: 'My queries', icon: ListFilter },
+  { id: 'Threat Intel', label: 'Threat Intel', icon: Sparkles },
+  { id: 'My rules', label: 'My rules', icon: ShieldCheck },
+]
+
+export default function App() {
+  const { theme, toggleTheme } = useTheme();
+  const qc = useQueryClient()
+  const toast = useToast()
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false })
+  const authInfo = useQuery({ queryKey: ['auth-info'], queryFn: api.authInfo, retry: false })
+  const proAvailable = proExt.proEnabled && authInfo.data?.pro_available !== false
+  const lic = useQuery({ queryKey: ['license'], queryFn: api.license, enabled: !!me.data && proAvailable })
+  const admin = me.data?.role === 'admin'
+  const readOnly = me.data?.role === 'readonly'
+  const portalUser = admin || readOnly
+  const standalone = me.data?.mode === 'standalone'
+  const proLicensed = proAvailable && !!lic.data?.licensed
+  const tabs = portalUser
+    ? ADMIN_TABS.filter((t) => !(standalone && t.id === 'Clients') && (proAvailable || t.id !== 'Threat Intel'))
+    : CLIENT_TABS.filter((t) => (proAvailable && proLicensed) || t.id !== 'Threat Intel')
+
+  const settingsSubTabs = SETTINGS_SUBTABS.filter((st) => {
+    if (st.id === 'SSO & Access') return proAvailable && admin && !standalone
+    if (st.id === 'Backup & restore') return admin
+    return true
+  })
+
+  const [chosen, setChosen] = useState('')
+  const [filteringSub, setFilteringSub] = useState<string>('Categories')
+  const [settingsSub, setSettingsSub] = useState<string>('Upstream DNS')
+  const [openMenu, setOpenMenu] = useState<'Filtering' | 'Settings' | null>(null)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
+  const filteringBtnRef = useRef<HTMLButtonElement>(null)
+  const settingsBtnRef = useRef<HTMLButtonElement>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+
+  const tab = tabs.some((t) => t.id === chosen) ? chosen : tabs[0].id
+  const activeSettingsSub = settingsSubTabs.some((st) => st.id === settingsSub)
+    ? settingsSub
+    : settingsSubTabs[0]?.id ?? 'Upstream DNS'
+
+  useEffect(() => {
+    if (!openMenu) return
+    const onDocDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        dropdownRef.current?.contains(target) ||
+        filteringBtnRef.current?.contains(target) ||
+        settingsBtnRef.current?.contains(target)
+      ) {
+        return
+      }
+      setOpenMenu(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null)
+    }
+    const onClose = () => setOpenMenu(null)
+    document.addEventListener('mousedown', onDocDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onClose)
+    return () => {
+      document.removeEventListener('mousedown', onDocDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [openMenu])
+
+  const toggleGroupMenu = (group: 'Filtering' | 'Settings', btn: HTMLButtonElement | null) => {
+    if (group === 'Settings' && settingsSubTabs.length <= 1) {
+      setOpenMenu(null)
+      setChosen('Settings')
+      return
+    }
+    if (openMenu === group) {
+      setOpenMenu(null)
+      return
+    }
+    if (btn) {
+      const rect = btn.getBoundingClientRect()
+      const menuW = 256
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12))
+      setMenuPos({ top: rect.bottom + 8, left })
+    }
+    setOpenMenu(group)
+  }
+  const [pause, setPause] = useState(300)
+  const [queryLogSearch, setQueryLogSearch] = useState('')
+  const [showTokenModal, setShowTokenModal] = useState(false)
+  const [showLicenseModal, setShowLicenseModal] = useState(false)
+  const [tokenInput, setTokenInput] = useState(token())
+  const [ssoError, setSsoError] = useState<string>(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.get('sso_error') ?? ''
+  })
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('sso_error')) {
+      params.delete('sso_error')
+      const qs = params.toString()
+      window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''))
+    }
+  }, [])
+
+  // Admins & Read-Only view global blocking; a client token views/pauses only itself.
+  const state = useQuery({
+    queryKey: ['blocking', portalUser],
+    enabled: !!me.data,
+    queryFn: () => api.blocking(!portalUser),
+    refetchInterval: 5000,
+  })
+
+  const toggle = useMutation({
+    mutationFn: (v: { on: boolean; seconds?: number }) =>
+      api.setBlocking(v.on, v.seconds ?? 0, !admin),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['blocking'] })
+      if (vars.on) {
+        toast.success(`Protection resumed for ${admin ? 'all devices' : 'this device'}`)
+      } else {
+        const dur = PAUSES.find(([, s]) => s === vars.seconds)?.[0] ?? 'custom duration'
+        toast.info(`Protection paused (${dur}) for ${admin ? 'all devices' : 'this device'}`)
+      }
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to toggle protection')
+    },
+  })
+
+  const on = state.data?.enabled ?? true
+  const until = state.data?.until ?? 0
+  const who = admin ? 'everyone' : 'this device'
+
+  // Countdown timer for pause
+  const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null)
+  useEffect(() => {
+    if (on || !until) {
+      setSecondsRemaining(null)
+      return
+    }
+    const updateCountdown = () => {
+      const diff = Math.max(0, Math.round((until - Date.now()) / 1000))
+      setSecondsRemaining(diff)
+      if (diff === 0) {
+        qc.invalidateQueries({ queryKey: ['blocking'] })
+      }
+    }
+    updateCountdown()
+    const interval = setInterval(updateCountdown, 1000)
+    return () => clearInterval(interval)
+  }, [on, until, qc])
+
+  const formatCountdown = (secs: number) => {
+    const mins = Math.floor(secs / 60)
+    const remSecs = secs % 60
+    return `${mins.toString().padStart(2, '0')}:${remSecs.toString().padStart(2, '0')}`
+  }
+
+  const handleNavigate = (targetTab: string, filter?: { search?: string }) => {
+    if (filter?.search) {
+      setQueryLogSearch(filter.search)
+    }
+    if (FILTERING_SUBTABS.some((s) => s.id === targetTab)) {
+      setFilteringSub(targetTab)
+      setChosen('Filtering')
+      return
+    }
+    if (SETTINGS_SUBTABS.some((s) => s.id === targetTab)) {
+      setSettingsSub(targetTab)
+      setChosen('Settings')
+      return
+    }
+    setChosen(targetTab)
+  }
+
+  const saveToken = () => {
+    localStorage.setItem('blocker-token', tokenInput.trim())
+    setShowTokenModal(false)
+    toast.success('Token saved. Reloading page…')
+    setTimeout(() => location.reload(), 300)
+  }
+
+  const clearToken = () => {
+    localStorage.removeItem('blocker-token')
+    setTokenInput('')
+    setShowTokenModal(false)
+    toast.info('Token removed. Reloading…')
+    setTimeout(() => location.reload(), 300)
+  }
+
+  const signOutSSO = async () => {
+    try {
+      await api.logout()
+    } catch {
+      // ignore network error on logout
+    }
+    localStorage.removeItem('blocker-token')
+    location.reload()
+  }
+
+  const tokenModal = (
+    <Modal
+      isOpen={showTokenModal}
+      onClose={() => setShowTokenModal(false)}
+      title="API Authentication Token"
+    >
+      <div className="token-modal-content">
+        <p className="modal-description">
+          Blocker uses a bearer token for administrative access. Enter your daemon or client token
+          below:
+        </p>
+        <div className="input-group">
+          <input
+            type="password"
+            className="form-input"
+            placeholder="Paste token here…"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && tokenInput.trim()) saveToken()
+            }}
+          />
+        </div>
+        <div className="modal-actions">
+          {token() && (
+            <button className="btn btn-ghost" onClick={clearToken}>
+              Clear Token (Sign Out)
+            </button>
+          )}
+          <button className="btn btn-secondary" onClick={() => setShowTokenModal(false)}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={saveToken}>
+            Save & Apply
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+
+  if (!me.data) {
+    if (me.isLoading) {
+      return (
+        <div className="shell">
+          <div className="loading-container">
+            <div className="loading-spinner" />
+            <p className="loading-text">Connecting to Blocker server…</p>
+          </div>
+        </div>
+      )
+    }
+    const info = authInfo.data
+    const showSSO = !!info?.sso_enabled
+    const showTokenBox = info ? info.allow_token_login || !showSSO : true
+    return (
+      <div className="login-shell">
+        <div className="login-card">
+          <div className="login-brand">
+            <div className="brand-logo">
+              <Shield size={24} className="shield-icon" />
+            </div>
+            <div>
+              <h1>BlockerD</h1>
+              <p>Admin Portal Sign-In</p>
+            </div>
+          </div>
+
+          {ssoError && (
+            <div className="login-error">
+              <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>{ssoError}</span>
+            </div>
+          )}
+
+          {showSSO && (
+            <button
+              type="button"
+              className="btn btn-primary login-sso-btn"
+              onClick={() => {
+                setSsoError('')
+                window.location.href = '/api/auth/login'
+              }}
+            >
+              <KeyRound size={16} />
+              <span>Sign in with {info?.provider_name || 'SSO'}</span>
+            </button>
+          )}
+
+          {showSSO && showTokenBox && (
+            <div className="login-divider">
+              <span>or sign in with API token</span>
+            </div>
+          )}
+
+          {showTokenBox && (
+            <div className="login-token-form">
+              <input
+                type="password"
+                className="form-input"
+                placeholder="Paste admin or client API token…"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && tokenInput.trim()) saveToken()
+                }}
+              />
+              <button
+                type="button"
+                className={`btn ${showSSO ? 'btn-secondary' : 'btn-primary'}`}
+                disabled={!tokenInput.trim()}
+                onClick={saveToken}
+              >
+                <Key size={14} />
+                <span>Sign In with Token</span>
+              </button>
+              {token() && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={clearToken}>
+                  Clear saved token
+                </button>
+              )}
+            </div>
+          )}
+
+          {!info && (
+            <p className="hint" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>
+              Unable to reach Blocker DNS daemon. Verify the service is running and try again.
+            </p>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="shell">
+      <header className="app-header">
+        <div className="brand-group">
+          <div className="brand-logo">
+            <Shield size={22} className="shield-icon" />
+          </div>
+          <div>
+            <div className="brand-name">Blocker</div>
+            <div className="brand-badge">
+              {admin
+                ? standalone
+                  ? 'Standalone'
+                  : 'Server Console'
+                : readOnly
+                  ? 'Read-Only Console'
+                  : 'Client Mode'}
+            </div>
+          </div>
+        </div>
+
+        {/* Protection Status Banner Pill */}
+        <div className="status-pill-container">
+          {on ? (
+            <div className="status-badge status-badge-active" title="DNS filtering active">
+              <span className="pulse-dot active" />
+              <span className="status-text">Protected</span>
+            </div>
+          ) : (
+            <div className="status-badge status-badge-paused" title="DNS filtering paused">
+              <span className="pulse-dot paused" />
+              <span className="status-text">
+                Paused
+                {secondsRemaining !== null && secondsRemaining > 0
+                  ? ` (${formatCountdown(secondsRemaining)})`
+                  : ''}
+              </span>
+            </div>
+          )}
+
+          {/* Quick Pause / Resume Action (hidden for Read-Only viewers) */}
+          {!readOnly && (
+            <div className="pause-controls">
+              {on ? (
+                <>
+                  <div className="select-with-icon">
+                    <Clock size={13} className="select-icon" />
+                    <select
+                      aria-label="Pause duration"
+                      className="pause-select"
+                      value={pause}
+                      onChange={(e) => setPause(Number(e.target.value))}
+                    >
+                      {PAUSES.map(([label, sec]) => (
+                        <option key={sec} value={sec}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    className="btn btn-pause"
+                    disabled={toggle.isPending}
+                    onClick={() => toggle.mutate({ on: false, seconds: pause })}
+                    title={`Pause blocking for ${who}`}
+                  >
+                    <Pause size={13} />
+                    <span>Pause</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn btn-resume"
+                  disabled={toggle.isPending}
+                  onClick={() => toggle.mutate({ on: true })}
+                  title={`Resume blocking for ${who}`}
+                >
+                  <Play size={13} />
+                  <span>Resume Now</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* User / Token action button */}
+        <div className="header-actions">
+          {me.data.user && (
+            <span
+              className="sso-user-pill"
+              title={`${me.data.user.email} · Groups: ${(me.data.user.groups ?? []).join(', ') || 'none'}`}
+            >
+              <User size={13} />
+              <span>{me.data.user.name || me.data.user.email}</span>
+              <span className={`badge ${readOnly ? 'badge-neutral' : 'badge-allow'}`}>
+                {readOnly ? 'Read-Only' : 'Admin'}
+              </span>
+            </span>
+          )}
+          {!portalUser && me.data.client && (
+            <span className="client-tag" title={`Client ID: ${me.data.client.id}`}>
+              <User size={13} />
+              <span>{me.data.client.name}</span>
+            </span>
+          )}
+          {proAvailable && (
+            <button
+              className={`pro-header-pill ${proLicensed ? 'active' : ''}`}
+              onClick={() => setShowLicenseModal(true)}
+              title={proLicensed ? 'Manage Blocker Pro License' : 'Upgrade to Blocker Pro or Redeem Key'}
+            >
+              <Crown size={13} />
+              <span>{proLicensed ? 'PRO' : 'Upgrade'}</span>
+            </button>
+          )}
+          {/* Theme Toggle Button */}
+          <button
+            className="btn-icon-header"
+            onClick={toggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            aria-label="Toggle color theme"
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          {me.data.auth === 'sso' ? (
+            <button
+              className="btn-icon-header"
+              onClick={signOutSSO}
+              title="Sign Out"
+              aria-label="Sign Out"
+            >
+              <LogOut size={16} />
+            </button>
+          ) : (
+            <button
+              className="btn-icon-header"
+              onClick={() => setShowTokenModal(true)}
+              title="API Token Settings"
+              aria-label="API Token Settings"
+            >
+              <Key size={16} />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Tab Navigation */}
+      <nav className="main-nav" role="tablist">
+        {tabs.map((t) => {
+          const IconComponent = t.icon
+          const isActive = t.id === tab
+          const isGroup = t.id === 'Filtering' || (t.id === 'Settings' && settingsSubTabs.length > 1)
+          const isOpen = openMenu === t.id
+          const activeSubLabel =
+            t.id === 'Filtering' && isActive
+              ? FILTERING_SUBTABS.find((s) => s.id === filteringSub)?.label
+              : t.id === 'Settings' && isActive && settingsSubTabs.length > 1
+                ? settingsSubTabs.find((s) => s.id === activeSettingsSub)?.label
+                : undefined
+          return (
+            <button
+              key={t.id}
+              ref={t.id === 'Filtering' ? filteringBtnRef : t.id === 'Settings' ? settingsBtnRef : undefined}
+              role="tab"
+              aria-selected={isActive}
+              aria-haspopup={isGroup ? 'menu' : undefined}
+              aria-expanded={isGroup ? isOpen : undefined}
+              className={`nav-tab ${isActive ? 'active' : ''} ${isOpen ? 'menu-open' : ''}`}
+              onClick={(e) => {
+                if (t.id === 'Filtering' || t.id === 'Settings') {
+                  toggleGroupMenu(t.id, e.currentTarget)
+                  return
+                }
+                setOpenMenu(null)
+                if (t.id === 'Query log' || t.id === 'My queries') {
+                  setQueryLogSearch('')
+                }
+                setChosen(t.id)
+              }}
+            >
+              <IconComponent size={15} className="nav-tab-icon" />
+              <span>
+                {t.label}
+                {activeSubLabel && <span className="nav-sub-active"> · {activeSubLabel}</span>}
+              </span>
+              {isGroup && <ChevronDown size={13} className={`nav-caret ${isOpen ? 'open' : ''}`} />}
+            </button>
+          )
+        })}
+      </nav>
+
+      {openMenu &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="nav-dropdown"
+            role="menu"
+            style={{ top: menuPos.top, left: menuPos.left }}
+          >
+            <div className="nav-dropdown-heading">{openMenu}</div>
+            {(openMenu === 'Filtering' ? FILTERING_SUBTABS : settingsSubTabs).map((st) => {
+              const SubIcon = st.icon
+              const isSelected =
+                tab === openMenu &&
+                (openMenu === 'Filtering' ? filteringSub === st.id : activeSettingsSub === st.id)
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="menuitem"
+                  className={`nav-dropdown-item ${isSelected ? 'active' : ''}`}
+                  onClick={() => {
+                    if (openMenu === 'Filtering') {
+                      setFilteringSub(st.id)
+                      setChosen('Filtering')
+                    } else {
+                      setSettingsSub(st.id)
+                      setChosen('Settings')
+                    }
+                    setOpenMenu(null)
+                  }}
+                >
+                  <span className="nav-dropdown-icon">
+                    <SubIcon size={15} />
+                  </span>
+                  <span className="nav-dropdown-text">
+                    <span className="nav-dropdown-title">
+                      {st.label}
+                      {st.id === 'SSO & Access' && !proLicensed && (
+                        <span className="sub-nav-pro">PRO</span>
+                      )}
+                    </span>
+                    <span className="nav-dropdown-desc">{st.desc}</span>
+                  </span>
+                  {isSelected && <Check size={14} className="nav-dropdown-check" />}
+                </button>
+              )
+            })}
+          </div>,
+          document.body,
+        )}
+
+      {readOnly && (
+        <div className="readonly-banner">
+          <Eye size={14} />
+          <span>
+            Signed in with <strong>Read-Only</strong> role — you can view dashboards, queries, clients,
+            categories, and rules, but changes are disabled.
+          </span>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="main-content">
+        {tab === 'Overview' && <Dashboard onNavigate={handleNavigate} />}
+        {(tab === 'Query log' || tab === 'My queries') && (
+          <QueryLog
+            initialSearch={queryLogSearch}
+            license={lic.data}
+            proAvailable={proAvailable}
+            readOnly={readOnly}
+            onOpenUpgrade={() => setShowLicenseModal(true)}
+          />
+        )}
+        {tab === 'Threat Intel' && proAvailable && proExt.ThreatIntel && (
+          <proExt.ThreatIntel
+            license={lic.data}
+            admin={admin}
+            onOpenLicenseModal={() => setShowLicenseModal(true)}
+          />
+        )}
+        {tab === 'Clients' && !standalone && <Clients readOnly={readOnly} />}
+
+        {tab === 'Filtering' && filteringSub === 'Categories' && (
+          <Categories standalone={standalone} readOnly={readOnly} />
+        )}
+        {tab === 'Filtering' && filteringSub === 'Blocklists' && <Lists readOnly={readOnly} />}
+        {tab === 'Filtering' && filteringSub === 'Allow & deny' && (
+          <Rules standalone={standalone} readOnly={readOnly} />
+        )}
+
+        {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && <Upstreams />}
+        {tab === 'Settings' && activeSettingsSub === 'Local DNS' && <LocalDNS readOnly={readOnly} />}
+        {tab === 'Settings' && activeSettingsSub === 'SSO & Access' && proAvailable && proExt.SSO && admin && !standalone && (
+          <proExt.SSO license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />
+        )}
+        {tab === 'Settings' && activeSettingsSub === 'Backup & restore' && admin && <Transfer />}
+
+        {tab === 'My rules' && <MyRules />}
+      </main>
+
+      {/* License Modal */}
+      {proAvailable && proExt.LicenseModal && (
+        <proExt.LicenseModal
+          isOpen={showLicenseModal}
+          onClose={() => setShowLicenseModal(false)}
+          license={lic.data}
+          admin={admin}
+        />
+      )}
+
+      {/* Token Modal */}
+      {tokenModal}
+    </div>
+  )
+}

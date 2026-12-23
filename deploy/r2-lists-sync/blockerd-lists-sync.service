@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync curated BlockerD blocklists to Cloudflare R2 (downloads.blockerd.app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/blockerd-lists-sync
+ExecStart=/usr/local/bin/sync-lists-r2.sh
+Nice=10
+IOSchedulingClass=idle

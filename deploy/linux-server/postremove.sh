@@ -1,0 +1,14 @@
+#!/bin/sh
+set -u
+
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+
+if [ "${1:-}" = "purge" ]; then
+    rm -rf /var/lib/blocker
+    if id -u blocker >/dev/null 2>&1 && command -v userdel >/dev/null 2>&1; then
+        userdel blocker >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

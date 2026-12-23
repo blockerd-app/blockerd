@@ -1,0 +1,54 @@
+name: blocker
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Blocker DNS <blocker@localhost>
+description: |
+  Blocker DNS Ad, Tracker & Category Blocker
+  Local DNS sinkhole with category blocking, customizable upstream DoH/UDP
+  resolvers, and a desktop control panel.
+homepage: https://github.com/blockerd-app/blockerd
+license: MIT
+
+overrides:
+  deb:
+    recommends:
+      - nftables
+      - policykit-1
+  rpm:
+    recommends:
+      - nftables
+      - polkit
+
+contents:
+  - src: build.noindex/linux-stage/blockerd
+    dst: /usr/local/bin/blockerd
+    file_info:
+      mode: 0755
+  - src: build.noindex/linux-stage/blocker-client
+    dst: /usr/local/bin/blocker-client
+    file_info:
+      mode: 0755
+  - src: deploy/linux/blockerd-desktop.service
+    dst: /etc/systemd/system/blockerd.service
+    file_info:
+      mode: 0644
+  - src: deploy/linux/blocker.desktop
+    dst: /usr/share/applications/blocker.desktop
+    file_info:
+      mode: 0644
+  - src: assets/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/blocker.png
+    file_info:
+      mode: 0644
+  - src: scripts/uninstall-linux.sh
+    dst: /usr/local/share/blocker/uninstall-linux.sh
+    file_info:
+      mode: 0755
+
+scripts:
+  postinstall: deploy/linux/postinstall.sh
+  preremove: deploy/linux/preremove.sh
+  postremove: deploy/linux/postremove.sh

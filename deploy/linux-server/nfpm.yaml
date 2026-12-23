@@ -1,0 +1,33 @@
+name: blocker-server
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: BlockerD <hello@blockerd.app>
+description: |
+  BlockerD DNS Server (Headless Multi-Client)
+  Network-wide DNS ad, tracker, and category blocker with embedded Web Console,
+  Bonjour/mDNS LAN discovery, and per-client policies for macOS, Windows, and
+  Linux BlockerD apps.
+homepage: https://blockerd.app
+license: MIT
+
+contents:
+  - src: build.noindex/linux-server-stage/blockerd
+    dst: /usr/local/bin/blockerd
+    file_info:
+      mode: 0755
+  - src: deploy/linux-server/blockerd.service
+    dst: /etc/systemd/system/blockerd.service
+    file_info:
+      mode: 0644
+  - src: deploy/linux-server/99-blocker.conf
+    dst: /etc/sysctl.d/99-blocker.conf
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: deploy/linux-server/postinstall.sh
+  preremove: deploy/linux-server/preremove.sh
+  postremove: deploy/linux-server/postremove.sh

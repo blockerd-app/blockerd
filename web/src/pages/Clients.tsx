@@ -1,0 +1,1185 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, Category, CategoryUpdate, Client, Rule } from '../api'
+import { useToast } from '../components/Toast'
+import Modal from '../components/Modal'
+import {
+  Laptop,
+  Trash2,
+  Check,
+  X,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Layers,
+  Shield,
+  Pause,
+  Play,
+  Globe,
+  Key,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
+
+type StatusFilter = 'all' | 'online' | 'offline' | 'paused'
+type ManageTab = 'categories' | 'rules' | 'access'
+
+const accessLabel = (c: Client) => (c.revoked ? 'Revoked' : c.enrolled ? 'Has token' : 'No token')
+
+function formatLastSeen(ts: number): string {
+  if (!ts) return 'Never'
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts)
+  if (diff < 60) return 'Just now'
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+  return `${Math.floor(diff / 86400)}d ago`
+}
+
+function formatPauseRemaining(untilMs: number): string {
+  if (!untilMs) return 'until resumed'
+  const secs = Math.max(0, Math.floor((untilMs - Date.now()) / 1000))
+  if (secs < 60) return `${secs}s left`
+  const mins = Math.ceil(secs / 60)
+  return `${mins}m left`
+}
+
+const ruleTypeOf = (p: string) =>
+  p.length > 2 && p.startsWith('/') && p.endsWith('/')
+    ? 'Regex'
+    : p.includes('*')
+      ? 'Wildcard'
+      : 'Domain'
+
+function ClientManageModal({
+  client,
+  categories,
+  rules,
+  readOnly,
+  onClose,
+  onChanged,
+  onIssueToken,
+}: {
+  client: Client | null
+  categories: Category[]
+  rules: Rule[]
+  readOnly: boolean
+  onClose: () => void
+  onChanged: () => void
+  onIssueToken: (c: Client) => void
+}) {
+  const toast = useToast()
+  const [tab, setTab] = useState<ManageTab>('categories')
+  const [catSearch, setCatSearch] = useState('')
+  const [busyCatId, setBusyCatId] = useState<string | null>(null)
+  const [ruleDomain, setRuleDomain] = useState('')
+  const [ruleKind, setRuleKind] = useState<'deny' | 'allow'>('deny')
+  const [nameDraft, setNameDraft] = useState(client?.name ?? '')
+  const [newIP, setNewIP] = useState('')
+
+  // Sync name draft when switching to a different client
+  const [lastId, setLastId] = useState<string | null>(null)
+  if (client && client.id !== lastId) {
+    setLastId(client.id)
+    setNameDraft(client.name)
+    setNewIP('')
+    setRuleDomain('')
+    setCatSearch('')
+  }
+
+  const updateCat = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CategoryUpdate; label: string }) => {
+      setBusyCatId(id)
+      return api.setCategory(id, body)
+    },
+    onSuccess: (_, vars) => {
+      toast.success(`Updated "${vars.label}" for ${client?.name ?? 'client'}`)
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to update category'),
+    onSettled: () => setBusyCatId(null),
+  })
+
+  const addRule = useMutation({
+    mutationFn: () =>
+      api.addRule({
+        domain: ruleDomain.trim(),
+        kind: ruleKind,
+        scope: 'clients',
+        clients: client ? [client.id] : [],
+      }),
+    onSuccess: () => {
+      toast.success(
+        `${ruleKind === 'allow' ? 'Allowed' : 'Blocked'} ${ruleDomain.trim()} for ${client?.name}`,
+      )
+      setRuleDomain('')
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to add rule'),
+  })
+
+  const removeRuleFromClient = useMutation({
+    mutationFn: (r: Rule) => {
+      if (!client) return Promise.resolve()
+      if (!r.global && r.clients.length <= 1) {
+        return api.deleteRule(r.id)
+      }
+      return api.patchRule(r.id, { remove: [client.id] })
+    },
+    onSuccess: () => {
+      toast.info(`Removed rule from ${client?.name}`)
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to remove rule'),
+  })
+
+  const setBlocking = useMutation({
+    mutationFn: ({ enabled, seconds }: { enabled: boolean; seconds: number }) =>
+      client ? api.setClientBlocking(client.id, enabled, seconds) : Promise.resolve({ enabled: true, until: 0 }),
+    onSuccess: (_, vars) => {
+      toast.info(
+        vars.enabled
+          ? `Resumed protection for ${client?.name}`
+          : `Paused protection for ${client?.name}`,
+      )
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to update protection'),
+  })
+
+  const patchClient = useMutation({
+    mutationFn: (b: Parameters<typeof api.patchClient>[1]) =>
+      client ? api.patchClient(client.id, b) : Promise.resolve(),
+    onSuccess: () => {
+      toast.info('Client updated')
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to update client'),
+  })
+
+  const revokeClient = useMutation({
+    mutationFn: (revoked: boolean) =>
+      client ? api.setRevoked(client.id, revoked) : Promise.resolve(),
+    onSuccess: () => {
+      toast.info('Client access updated')
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to update access'),
+  })
+
+  const deleteClient = useMutation({
+    mutationFn: () => (client ? api.deleteClient(client.id) : Promise.resolve()),
+    onSuccess: () => {
+      toast.info('Client removed')
+      onChanged()
+      onClose()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to remove client'),
+  })
+
+  if (!client) return null
+
+  const clientScopedRules = rules.filter((r) => !r.global && r.clients.includes(client.id))
+  const globalRules = rules.filter((r) => r.global)
+
+  const q = catSearch.trim().toLowerCase()
+  const filteredCats = q
+    ? categories.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.description.toLowerCase().includes(q) ||
+          c.group.toLowerCase().includes(q),
+      )
+    : categories
+
+  const toggleCategoryForClient = (cat: Category) => {
+    const isGlobalOn = cat.enabled && cat.global
+    const isClientOn = cat.enabled && !cat.global && cat.clients.includes(client.id)
+
+    if (isGlobalOn) {
+      // Switching a global category off for one client isn't supported without narrowing
+      // global scope; convert to client-specific (without this client) is risky if other
+      // devices expect it, so let the admin handle global scope on Categories tab or convert.
+      toast.info(`"${cat.name}" is enabled globally for all clients. Use the Categories tab to change its global scope.`)
+      return
+    }
+
+    if (isClientOn) {
+      const nextClients = cat.clients.filter((id) => id !== client.id)
+      updateCat.mutate({
+        id: cat.id,
+        label: cat.name,
+        body: {
+          enabled: nextClients.length > 0,
+          global: false,
+          clients: nextClients,
+        },
+      })
+    } else {
+      const nextClients = cat.clients.includes(client.id)
+        ? cat.clients
+        : [...cat.clients, client.id]
+      updateCat.mutate({
+        id: cat.id,
+        label: cat.name,
+        body: {
+          enabled: true,
+          global: false,
+          clients: nextClients,
+        },
+      })
+    }
+  }
+
+  const clientEnabledCatCount = categories.filter(
+    (c) => c.enabled && !c.global && c.clients.includes(client.id),
+  ).length
+
+  return (
+    <Modal isOpen={true} onClose={onClose} title={`Manage ${client.name}`} maxWidth="760px">
+      <div className="client-manage">
+        {/* Live status strip */}
+        <div className="client-manage-status">
+          <div className="client-manage-badges">
+            <span className={`client-status-pill ${client.online ? 'online' : 'offline'}`}>
+              <span className="status-dot" />
+              {client.online ? 'Connected' : 'Offline'}
+            </span>
+            {client.paused ? (
+              <span className="badge badge-warning">
+                Paused ({formatPauseRemaining(client.pause_until)})
+              </span>
+            ) : (
+              <span className="badge badge-allow">Filtering Active</span>
+            )}
+            <span className="hint" style={{ fontSize: 12 }}>
+              Last seen: {formatLastSeen(client.last_seen)}
+            </span>
+          </div>
+          {!readOnly && (
+            <div>
+              {client.paused ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={setBlocking.isPending}
+                  onClick={() => setBlocking.mutate({ enabled: true, seconds: 0 })}
+                >
+                  <Play size={13} />
+                  <span>Resume</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  disabled={setBlocking.isPending}
+                  onClick={() => setBlocking.mutate({ enabled: false, seconds: 1800 })}
+                >
+                  <Pause size={13} />
+                  <span>Pause 30m</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Tabs */}
+        <div className="client-manage-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'categories'}
+            className={`client-tab-btn ${tab === 'categories' ? 'active' : ''}`}
+            onClick={() => setTab('categories')}
+          >
+            <Layers size={14} />
+            <span>Categories</span>
+            {clientEnabledCatCount > 0 && <span className="client-tab-count">{clientEnabledCatCount}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'rules'}
+            className={`client-tab-btn ${tab === 'rules' ? 'active' : ''}`}
+            onClick={() => setTab('rules')}
+          >
+            <SlidersHorizontal size={14} />
+            <span>Rules</span>
+            {clientScopedRules.length > 0 && (
+              <span className="client-tab-count">{clientScopedRules.length}</span>
+            )}
+          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'access'}
+              className={`client-tab-btn ${tab === 'access' ? 'active' : ''}`}
+              onClick={() => setTab('access')}
+            >
+              <Shield size={14} />
+              <span>Protection &amp; Access</span>
+            </button>
+          )}
+        </div>
+
+        {/* Tab 1: Per-Client Categories */}
+        {tab === 'categories' && (
+          <div className="client-tab-panel">
+            <p className="hint" style={{ margin: '0 0 10px', fontSize: 12.5 }}>
+              Toggle content categories specifically for <strong>{client.name}</strong> (works even
+              while the device is offline — applies automatically as soon as it queries DNS).
+            </p>
+            <div className="category-search-wrap" style={{ marginBottom: 12 }}>
+              <Search size={14} className="category-search-icon" />
+              <input
+                type="text"
+                className="form-input category-search-input"
+                placeholder="Filter categories…"
+                value={catSearch}
+                onChange={(e) => setCatSearch(e.target.value)}
+              />
+              {catSearch && (
+                <button
+                  type="button"
+                  className="clear-search-btn"
+                  aria-label="Clear filter"
+                  onClick={() => setCatSearch('')}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            <div className="client-cat-list">
+              {filteredCats.map((cat) => {
+                const isGlobalOn = cat.enabled && cat.global
+                const isClientOn = cat.enabled && !cat.global && cat.clients.includes(client.id)
+                const isActive = isGlobalOn || isClientOn
+                const isBusy = busyCatId === cat.id
+                return (
+                  <div key={cat.id} className={`client-cat-row ${isActive ? 'active' : ''}`}>
+                    <div className="client-cat-info">
+                      <div className="client-cat-title-row">
+                        <span className="client-cat-name">{cat.name}</span>
+                        {isGlobalOn ? (
+                          <span className="badge badge-neutral" title="Applied to all clients">
+                            <Globe size={11} style={{ marginRight: 4 }} />
+                            Global
+                          </span>
+                        ) : isClientOn ? (
+                          <span className="badge badge-allow">This client</span>
+                        ) : null}
+                      </div>
+                      <span className="client-cat-desc">{cat.description}</span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isActive}
+                      aria-label={`Toggle ${cat.name} for ${client.name}`}
+                      disabled={readOnly || isBusy || isGlobalOn}
+                      title={
+                        isGlobalOn
+                          ? 'Active globally for all clients (change global scope in Categories tab)'
+                          : isClientOn
+                            ? `Disable ${cat.name} for ${client.name}`
+                            : `Enable ${cat.name} for ${client.name} only`
+                      }
+                      className={`switch-toggle ${isActive ? 'on' : ''}`}
+                      onClick={() => toggleCategoryForClient(cat)}
+                    >
+                      <span className="switch-thumb" />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 2: Per-Client Rules */}
+        {tab === 'rules' && (
+          <div className="client-tab-panel">
+            <p className="hint" style={{ margin: '0 0 10px', fontSize: 12.5 }}>
+              Add allow or deny rules scoped directly to <strong>{client.name}</strong>. An allow
+              rule overrides all blocklists and categories for this client.
+            </p>
+            {!readOnly && (
+              <div className="bar" style={{ marginBottom: 14 }}>
+                <input
+                  className="grow form-input"
+                  placeholder="example.com, *.tiktok.com or /regex/"
+                  value={ruleDomain}
+                  onChange={(e) => setRuleDomain(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && ruleDomain.trim()) {
+                      addRule.mutate()
+                    }
+                  }}
+                />
+                <select
+                  className="select-input"
+                  value={ruleKind}
+                  onChange={(e) => setRuleKind(e.target.value as 'deny' | 'allow')}
+                >
+                  <option value="deny">Deny (Block)</option>
+                  <option value="allow">Allow (Whitelist)</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!ruleDomain.trim() || addRule.isPending}
+                  onClick={() => addRule.mutate()}
+                >
+                  <Plus size={14} />
+                  <span>Add</span>
+                </button>
+              </div>
+            )}
+
+            <div className="client-rules-section">
+              <div className="client-rules-heading">
+                Client-specific rules ({clientScopedRules.length})
+              </div>
+              {clientScopedRules.length === 0 ? (
+                <p className="empty" style={{ padding: '14px 0', margin: 0 }}>
+                  No custom rules assigned specifically to {client.name} yet.
+                </p>
+              ) : (
+                <div className="client-rules-list">
+                  {clientScopedRules.map((r) => (
+                    <div key={r.id} className="client-rule-row">
+                      <code className="client-rule-domain">{r.domain}</code>
+                      <span className="qtype-badge">{ruleTypeOf(r.domain)}</span>
+                      <span className={`badge ${r.kind === 'allow' ? 'badge-allow' : 'badge-block'}`}>
+                        {r.kind === 'allow' ? 'Allow' : 'Deny'}
+                      </span>
+                      {r.clients.length > 1 && (
+                        <span className="hint" style={{ fontSize: 11 }}>
+                          +{r.clients.length - 1} other
+                        </span>
+                      )}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="btn-icon-table ghost"
+                          style={{ marginLeft: 'auto' }}
+                          title={
+                            r.clients.length > 1
+                              ? `Remove ${client.name} from this rule`
+                              : 'Delete rule'
+                          }
+                          onClick={() => removeRuleFromClient.mutate(r)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {globalRules.length > 0 && (
+              <div className="client-rules-section" style={{ marginTop: 14 }}>
+                <div className="client-rules-heading">
+                  Inherited global rules ({globalRules.length})
+                </div>
+                <div className="client-rules-list inherited">
+                  {globalRules.slice(0, 12).map((r) => (
+                    <div key={r.id} className="client-rule-row">
+                      <code className="client-rule-domain">{r.domain}</code>
+                      <span className={`badge ${r.kind === 'allow' ? 'badge-allow' : 'badge-block'}`}>
+                        {r.kind === 'allow' ? 'Allow' : 'Deny'}
+                      </span>
+                      <span className="badge badge-neutral" style={{ marginLeft: 'auto' }}>
+                        Global
+                      </span>
+                    </div>
+                  ))}
+                  {globalRules.length > 12 && (
+                    <div className="hint" style={{ fontSize: 12, padding: '6px 4px' }}>
+                      +{globalRules.length - 12} more global rules (manage in Rules tab)
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: Protection & Access */}
+        {tab === 'access' && (
+          <div className="client-tab-panel">
+            <div className="client-access-card">
+              <div className="client-rules-heading">Pause / Resume DNS Filtering</div>
+              <div className="client-pause-bar">
+                {client.paused ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={setBlocking.isPending}
+                    onClick={() => setBlocking.mutate({ enabled: true, seconds: 0 })}
+                  >
+                    <Play size={13} />
+                    <span>Resume Protection Now</span>
+                  </button>
+                ) : (
+                  <>
+                    {[
+                      { label: '5m', secs: 300 },
+                      { label: '30m', secs: 1800 },
+                      { label: '1h', secs: 3600 },
+                      { label: 'Until Resume', secs: 0 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={setBlocking.isPending}
+                        onClick={() => setBlocking.mutate({ enabled: false, seconds: opt.secs })}
+                      >
+                        <Pause size={12} />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="client-access-card">
+              <div className="client-rules-heading">Device Identity &amp; IPs</div>
+              <div className="bar" style={{ marginBottom: 10 }}>
+                <input
+                  className="grow form-input"
+                  value={nameDraft}
+                  placeholder="Device name"
+                  onChange={(e) => setNameDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={!nameDraft.trim() || nameDraft.trim() === client.name || patchClient.isPending}
+                  onClick={() => patchClient.mutate({ name: nameDraft.trim() })}
+                >
+                  Save Name
+                </button>
+              </div>
+              <div className="scope" style={{ marginBottom: 6 }}>
+                {client.ips.map((a) => (
+                  <span className="chip" key={a}>
+                    {a}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${a}`}
+                      onClick={() => patchClient.mutate({ remove_ips: [a] })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <input
+                  className="small"
+                  placeholder="+ Add IP (Enter)"
+                  value={newIP}
+                  onChange={(e) => setNewIP(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newIP.trim()) {
+                      patchClient.mutate({ add_ips: [newIP.trim()] })
+                      setNewIP('')
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="client-access-card">
+              <div className="client-rules-heading">Client Token &amp; Access</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span
+                  className={`badge ${client.revoked ? 'badge-block' : client.enrolled ? 'badge-allow' : 'badge-neutral'}`}
+                >
+                  {accessLabel(client)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => onIssueToken(client)}
+                >
+                  <Key size={13} />
+                  <span>Issue New Token</span>
+                </button>
+                {client.revoked ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => revokeClient.mutate(false)}
+                  >
+                    Allow Access
+                  </button>
+                ) : (
+                  client.enrolled && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger-outline"
+                      onClick={() =>
+                        confirm(
+                          `Revoke ${client.name}'s access? It will no longer be able to manage its rules.`,
+                        ) && revokeClient.mutate(true)
+                      }
+                    >
+                      Revoke Access
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger-outline"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() =>
+                    confirm(`Remove ${client.name} and its client-specific bindings?`) &&
+                    deleteClient.mutate()
+                  }
+                >
+                  <Trash2 size={13} />
+                  <span>Remove Client</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function Row({
+  c,
+  categoryCount,
+  ruleCount,
+  readOnly,
+  patch,
+  del,
+  togglePause,
+  onManage,
+}: {
+  c: Client
+  categoryCount: number
+  ruleCount: number
+  readOnly: boolean
+  patch: (b: Parameters<typeof api.patchClient>[1]) => void
+  del: () => void
+  togglePause: () => void
+  onManage: () => void
+}) {
+  const [name, setName] = useState(c.name)
+  const [ip, setIp] = useState('')
+  return (
+    <tr>
+      <td>
+        <div className="client-status-stack">
+          <span className={`client-status-pill ${c.online ? 'online' : 'offline'}`}>
+            <span className="status-dot" />
+            {c.online ? 'Online' : 'Offline'}
+          </span>
+          {c.paused && (
+            <span className="badge badge-warning" title={`Paused ${formatPauseRemaining(c.pause_until)}`}>
+              Paused
+            </span>
+          )}
+        </div>
+      </td>
+      <td>
+        {readOnly ? (
+          <strong>{c.name}</strong>
+        ) : (
+          <input
+            className="form-input"
+            style={{ maxWidth: 210 }}
+            value={name}
+            aria-label={`Name for ${c.name}`}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name !== c.name && patch({ name })}
+          />
+        )}
+        {c.auto && (
+          <div className="hint" style={{ fontSize: 11, marginTop: 4 }}>
+            Discovered from DNS traffic
+          </div>
+        )}
+      </td>
+      <td>
+        <div className="scope">
+          {c.ips.map((a) => (
+            <span className="chip" key={a}>
+              {a}
+              {!readOnly && (
+                <button aria-label={`Remove ${a}`} onClick={() => patch({ remove_ips: [a] })}>
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {!readOnly && (
+            <input
+              className="small"
+              placeholder="+ IP"
+              value={ip}
+              onChange={(e) => setIp(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && ip.trim()) {
+                  patch({ add_ips: [ip.trim()] })
+                  setIp('')
+                }
+              }}
+            />
+          )}
+        </div>
+      </td>
+      <td>
+        <button
+          type="button"
+          className="client-policy-summary"
+          onClick={onManage}
+          title="Click to manage categories and rules for this client"
+        >
+          <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
+          <span className="sep">·</span>
+          <span>{ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}</span>
+        </button>
+      </td>
+      <td
+        className="cell-time"
+        title={c.last_seen ? new Date(c.last_seen * 1000).toLocaleString() : 'Never seen'}
+      >
+        {formatLastSeen(c.last_seen)}
+      </td>
+      <td className="text-right">
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              title={c.paused ? `Resume filtering for ${c.name}` : `Pause filtering for ${c.name} (30m)`}
+              onClick={togglePause}
+            >
+              {c.paused ? <Play size={13} /> : <Pause size={13} />}
+              <span>{c.paused ? 'Resume' : 'Pause'}</span>
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-secondary" onClick={onManage}>
+            <SlidersHorizontal size={13} />
+            <span>{readOnly ? 'View' : 'Manage'}</span>
+          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn-icon-table ghost"
+              title={`Remove client ${c.name}`}
+              onClick={() => confirm(`Remove ${c.name}?`) && del()}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
+  )
+}
+
+export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, refetchInterval: 5000 })
+  const pending = useQuery({ queryKey: ['pending'], queryFn: api.pending, refetchInterval: 4000 })
+  const categories = useQuery({
+    queryKey: ['categories'],
+    queryFn: api.categories,
+    refetchInterval: 5000,
+  })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules, refetchInterval: 5000 })
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [search, setSearch] = useState('')
+  const [managedId, setManagedId] = useState<string | null>(null)
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [addName, setAddName] = useState('')
+  const [addIPs, setAddIPs] = useState('')
+  const [issuedToken, setIssuedToken] = useState<{ name: string; token: string } | null>(null)
+
+  const done = () => {
+    qc.invalidateQueries({ queryKey: ['clients'] })
+    qc.invalidateQueries({ queryKey: ['categories'] })
+    qc.invalidateQueries({ queryKey: ['rules'] })
+    qc.invalidateQueries({ queryKey: ['summary'] })
+  }
+
+  const create = useMutation({
+    mutationFn: () => {
+      const ips = addIPs
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      return api.createClient({ name: addName.trim(), ips })
+    },
+    onSuccess: (created) => {
+      toast.success(`Added client "${created.name}"`)
+      setAddName('')
+      setAddIPs('')
+      setShowAddModal(false)
+      done()
+      setManagedId(created.id)
+    },
+    onError: (e: Error) => toast.error(e.message || 'Failed to add client'),
+  })
+
+  const patch = useMutation({
+    mutationFn: (v: { id: string; b: Parameters<typeof api.patchClient>[1] }) =>
+      api.patchClient(v.id, v.b),
+    onSuccess: () => {
+      toast.info('Client updated')
+      done()
+    },
+    onError: (e: Error) => toast.error(e.message || 'Failed to update client'),
+  })
+
+  const del = useMutation({
+    mutationFn: api.deleteClient,
+    onSuccess: () => {
+      toast.info('Client removed')
+      done()
+    },
+  })
+
+  const togglePause = useMutation({
+    mutationFn: (c: Client) => api.setClientBlocking(c.id, c.paused, c.paused ? 0 : 1800),
+    onSuccess: (_, c) => {
+      toast.info(c.paused ? `Resumed protection for ${c.name}` : `Paused ${c.name} for 30m`)
+      done()
+    },
+    onError: (e: Error) => toast.error(e.message || 'Failed to update protection'),
+  })
+
+  const decide = useMutation({
+    mutationFn: (v: { id: string; ok: boolean }) => (v.ok ? api.approve(v.id) : api.deny(v.id)),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['pending'] })
+      toast.info(`Enrollment request ${vars.ok ? 'approved' : 'denied'}`)
+      done()
+    },
+  })
+
+  const newToken = async (c: Client) => {
+    if (!confirm(`Create a new token for ${c.name}? The current token will stop working.`)) return
+    try {
+      const { token } = await api.issueToken(c.id)
+      setIssuedToken({ name: c.name, token })
+      done()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const allClients = clients.data ?? []
+  const allCats = categories.data ?? []
+  const allRules = rules.data ?? []
+
+  const counts = useMemo(() => {
+    let online = 0
+    let offline = 0
+    let paused = 0
+    for (const c of allClients) {
+      if (c.online) online++
+      else offline++
+      if (c.paused) paused++
+    }
+    return { all: allClients.length, online, offline, paused }
+  }, [allClients])
+
+  const filteredClients = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return allClients.filter((c) => {
+      if (statusFilter === 'online' && !c.online) return false
+      if (statusFilter === 'offline' && c.online) return false
+      if (statusFilter === 'paused' && !c.paused) return false
+      if (!q) return true
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q) ||
+        c.ips.some((ip) => ip.toLowerCase().includes(q))
+      )
+    })
+  }, [allClients, statusFilter, search])
+
+  const managedClient = managedId ? allClients.find((c) => c.id === managedId) ?? null : null
+
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <div className="panel-title-group">
+          <div className="panel-icon-badge">
+            <Laptop size={18} />
+          </div>
+          <div>
+            <h2>Client Devices</h2>
+            <p className="panel-subtitle">
+              Manage connected and offline devices, per-client content categories, and custom rules
+            </p>
+          </div>
+        </div>
+        {!readOnly && (
+          <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+            <Plus size={14} />
+            <span>Add Client</span>
+          </button>
+        )}
+      </div>
+
+      {/* Connected / Offline filter pills + Search */}
+      <div className="client-toolbar">
+        <div className="client-filter-pills" role="group" aria-label="Filter clients by status">
+          <button
+            type="button"
+            className={`client-filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('all')}
+          >
+            All <span className="pill-num">{counts.all}</span>
+          </button>
+          <button
+            type="button"
+            className={`client-filter-pill ${statusFilter === 'online' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('online')}
+          >
+            <Wifi size={12} />
+            Connected <span className="pill-num">{counts.online}</span>
+          </button>
+          <button
+            type="button"
+            className={`client-filter-pill ${statusFilter === 'offline' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('offline')}
+          >
+            <WifiOff size={12} />
+            Offline <span className="pill-num">{counts.offline}</span>
+          </button>
+          {counts.paused > 0 && (
+            <button
+              type="button"
+              className={`client-filter-pill ${statusFilter === 'paused' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('paused')}
+            >
+              <Pause size={12} />
+              Paused <span className="pill-num">{counts.paused}</span>
+            </button>
+          )}
+        </div>
+        <div className="category-search-wrap" style={{ maxWidth: 280 }}>
+          <Search size={14} className="category-search-icon" />
+          <input
+            type="text"
+            className="form-input category-search-input"
+            placeholder="Search by name or IP…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              type="button"
+              className="clear-search-btn"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!!pending.data?.length && (
+        <div className="panel" style={{ background: 'var(--panel-card)', marginBottom: 20 }}>
+          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Devices Waiting for Approval</h3>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <tbody>
+                {pending.data.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.name || p.id}</strong>
+                    </td>
+                    <td>
+                      <code>{p.ip}</code>
+                    </td>
+                    <td className="cell-time">{new Date(p.at * 1000).toLocaleTimeString()}</td>
+                    <td className="text-right">
+                      <button
+                        className="btn btn-sm btn-primary"
+                        onClick={() => decide.mutate({ id: p.id, ok: true })}
+                        style={{ marginRight: 6 }}
+                      >
+                        <Check size={13} />
+                        <span>Approve</span>
+                      </button>
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => decide.mutate({ id: p.id, ok: false })}
+                      >
+                        <X size={13} />
+                        <span>Deny</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {patch.error && <p className="error">{(patch.error as Error).message}</p>}
+
+      {!allClients.length ? (
+        <p className="empty">
+          No clients yet. Devices appear automatically when they query DNS, or click{' '}
+          <strong>Add Client</strong> to pre-configure an offline device.
+        </p>
+      ) : !filteredClients.length ? (
+        <p className="empty">No clients match the current filter.</p>
+      ) : (
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Device Name</th>
+                <th>Network IP Addresses</th>
+                <th>Client Policies</th>
+                <th>Last Active</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredClients.map((c) => {
+                const catCount = allCats.filter(
+                  (cat) => cat.enabled && !cat.global && cat.clients.includes(c.id),
+                ).length
+                const ruleCount = allRules.filter(
+                  (r) => !r.global && r.clients.includes(c.id),
+                ).length
+                return (
+                  <Row
+                    key={c.id + c.name}
+                    c={c}
+                    categoryCount={catCount}
+                    ruleCount={ruleCount}
+                    readOnly={readOnly}
+                    patch={(b) => patch.mutate({ id: c.id, b })}
+                    del={() => del.mutate(c.id)}
+                    togglePause={() => togglePause.mutate(c)}
+                    onManage={() => setManagedId(c.id)}
+                  />
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Manage Client Modal (Categories, Rules, Protection & Access) */}
+      <ClientManageModal
+        client={managedClient}
+        categories={allCats}
+        rules={allRules}
+        readOnly={readOnly}
+        onClose={() => setManagedId(null)}
+        onChanged={done}
+        onIssueToken={newToken}
+      />
+
+      {/* Add Offline / Pre-Configured Client Modal */}
+      <Modal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Add Client Device"
+      >
+        <div className="token-modal-content">
+          <p className="modal-description">
+            Pre-register a device (even while offline) so you can assign per-client categories and
+            custom allow/deny rules ahead of time.
+          </p>
+          <div className="form-field">
+            <label>Device Name</label>
+            <input
+              className="form-input"
+              placeholder="e.g. Kids iPad, Living Room TV, Office Mac"
+              value={addName}
+              onChange={(e) => setAddName(e.target.value)}
+            />
+          </div>
+          <div className="form-field" style={{ marginTop: 10 }}>
+            <label>IP Address(es) (optional, comma-separated)</label>
+            <input
+              className="form-input"
+              placeholder="e.g. 192.168.1.45"
+              value={addIPs}
+              onChange={(e) => setAddIPs(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && addName.trim()) create.mutate()
+              }}
+            />
+          </div>
+          <div className="modal-actions" style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowAddModal(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!addName.trim() || create.isPending}
+              onClick={() => create.mutate()}
+            >
+              <Plus size={14} />
+              <span>Add &amp; Configure</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* New Token Modal */}
+      <Modal
+        isOpen={issuedToken !== null}
+        onClose={() => setIssuedToken(null)}
+        title={`New Token for ${issuedToken?.name ?? ''}`}
+      >
+        <div>
+          <p className="modal-description">
+            This token is displayed only once. Copy it now and provide it to the client device:
+          </p>
+          <input
+            readOnly
+            className="form-input"
+            value={issuedToken?.token ?? ''}
+            onClick={(e) => (e.target as HTMLInputElement).select()}
+          />
+          <div className="modal-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                if (issuedToken) {
+                  navigator.clipboard.writeText(issuedToken.token)
+                  toast.success('Token copied to clipboard')
+                }
+                setIssuedToken(null)
+              }}
+            >
+              Copy &amp; Close
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </section>
+  )
+}

@@ -1,0 +1,152 @@
+# BlockerD
+
+![BlockerD](assets/logo.svg)
+
+**Sub-millisecond, 100% local DNS ad blocker, tracker filter, and network DNS server written in Go.**
+
+BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedded React Web Console, optional native macOS SwiftUI app (`BlockerD.app`), and native Linux/Raspberry Pi packages.
+
+- **Website:** https://blockerd.app
+- **Downloads:** https://downloads.blockerd.app
+- **Community:** https://reddit.com/r/blockerd
+- **License:** Apache 2.0 (see [LICENSE](LICENSE))
+
+---
+
+## Features (Community Edition — Open Source)
+
+- **Sub-Millisecond DNS Sinkhole:** High-concurrency UDP, TCP, and RFC 8484 DNS-over-HTTPS (DoH) server with singleflight deduplication, hedged upstream racing, LRU cache, and loop protection.
+- **100% Permissive MIT Blocklists & Categories:** One-click curated category feeds (Ads, Trackers, Malware, Gambling, Adult, Social, Gaming, Streaming, DoH Bypass) plus custom host-list subscriptions and regex/wildcard allow & deny rules (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+- **Per-Client Controls:** Automatic device discovery, per-client pause/resume, per-client category toggles, and per-client allow/deny overrides.
+- **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, `TXT`, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
+- **Real-Time Query Inspection & Retention:** Live SSE query stream, upstream/DoH/answer inspection tooltips, configurable auto-retention, and instant date-range or full log clearing.
+- **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
+- **High Availability Sync:** Primary/Replica config, rules, blocklists, and Local DNS synchronization across redundant DNS servers.
+- **Cross-Platform:** Native macOS SwiftUI app with transparent `pf` port-53 interception (`macos/`), headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
+
+---
+
+## Open-Core Editions
+
+BlockerD uses an **Open-Core** model. Everything in this repository is 100% open-source under the **Apache 2.0 License** and builds a complete, self-contained Community Edition with zero license checks or nag screens.
+
+| Feature | Community (This Repo — Apache 2.0) | Pro (`blockerd.app` Commercial) |
+| --- | :---: | :---: |
+| DNS Ad & Tracker Sinkhole (UDP / TCP / DoH) | Yes | Yes |
+| Curated Categories, Custom Lists & Regex Rules | Yes | Yes |
+| Per-Client Rules, Categories & Pause Controls | Yes | Yes |
+| Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
+| Query Inspection Log, Retention & Cleanup | Yes | Yes |
+| SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |
+| Primary / Replica High Availability Sync | Yes | Yes |
+| Native macOS App & Linux / Pi / Docker Packages | Yes | Yes |
+| Layer-1 Local AI Threat Intel (DGA, Tunneling, Phishing) | — | Pro |
+| Layer-2 LLM Domain Explainer & Security Digest (BYO LLM / Ollama) | — | Pro |
+| Enterprise Admin Portal SSO (OIDC & SAML 2.0 + RBAC) | — | Pro |
+
+Commercial Pro modules plug into the open extension hooks in [`internal/ext/ext.go`](internal/ext/ext.go) and are distributed via official releases at [blockerd.app](https://blockerd.app).
+
+---
+
+## Quick Start
+
+### 1. From Source (Local Dev)
+
+```bash
+git clone https://github.com/blockerd-app/blockerd.git
+cd blockerd
+
+# Run unit & integration tests
+make test
+
+# Build embedded React UI + Go binary -> build.noindex/blockerd
+make build
+
+# Run locally on loopback (DNS 127.0.0.1:5300, Portal http://127.0.0.1:8553)
+make run-local
+```
+
+Verify DNS filtering:
+
+```bash
+dig @127.0.0.1 -p 5300 doubleclick.net
+```
+
+### 2. Linux / Raspberry Pi Headless Server
+
+```bash
+# Build .deb, .rpm, and .tar.gz for amd64 & arm64
+make packagelinux-server
+
+# Install on Debian / Ubuntu / Raspberry Pi OS
+sudo apt install ./build.noindex/linux-server/BlockerServer-linux-arm64.deb
+```
+
+### 3. Docker
+
+```bash
+make docker-up
+```
+
+### 4. PostgreSQL Backend (Optional)
+
+Start PostgreSQL using [`deploy/postgres/docker-compose.yml`](deploy/postgres/docker-compose.yml), then point `blockerd` at it:
+
+```bash
+blockerd \
+  -mode server \
+  -dns :53 \
+  -http 0.0.0.0:8553 \
+  -data /var/lib/blocker \
+  -db-url "postgres://blockerd:PASSWORD@10.0.0.10:5432/blockerd?sslmode=disable"
+```
+
+To migrate an existing SQLite database into PostgreSQL on first boot, pass `-migrate-from /var/lib/blocker/blocker.db` (add `-migrate-queries` to include historical query logs).
+
+---
+
+## DNS-over-HTTPS (DoH)
+
+### Encrypted Upstreams
+Configure `-upstream` (or `BLOCKER_UPSTREAM`) with DoH URLs alongside plain UDP/TCP resolvers:
+
+```bash
+blockerd -upstream "https://1.1.1.1/dns-query,https://dns.quad9.net/dns-query,1.1.1.1:53"
+```
+
+### Downstream DoH Server (RFC 8484)
+Enable `-doh` (`-doh-addr :8443`) with either static PEM certificates (`-doh-cert` / `-doh-key`, hot-reloaded on handshake) or automatic Let's Encrypt TLS-ALPN-01 (`-doh-autocert-domain`).
+
+---
+
+## Benchmarks
+
+Baseline measurements on Apple M4 Pro (`darwin/arm64`):
+
+| Benchmark | Throughput | Latency | Notes |
+| --- | ---: | ---: | --- |
+| `ServeDNS_Blocked` (100k gravity domains) | **2.47M QPS** | `404 ns/op` | In-process sinkhole (`0.0.0.0`), 9 allocs/op |
+| `ServeDNS_Cached` | **2.12M QPS** | `471 ns/op` | In-process LRU cache hit, 8 allocs/op |
+| `ServeDNS_FullPipeline` (70% cache / 25% blocked / 5% upstream) | **237k QPS** | `4.2 µs/op` | Non-blocking query logger |
+| `UDPServer_E2E` (real UDP sockets) | **44.7k QPS** | `p50: 306 µs`, `p99: 600 µs` | Full wire encode/decode + OS socket round-trip |
+
+Run benchmarks yourself:
+
+```bash
+make bench
+make bench-live TARGET=127.0.0.1:5300 MODE=mixed
+```
+
+---
+
+## Trust & Security Model
+
+- **Admin Token:** Generated automatically at `<data>/api-token` (mode `0600`) whenever `-http` listens beyond loopback (or set via `-token` / `BLOCKER_TOKEN`).
+- **Client Enrollment (`-enroll`):** Supports `auto` (trust-on-first-use per-device token), `approve` (admin approval queue), or `off` (admin-issued tokens only). Client tokens are SHA-256 hashed at rest and scoped strictly to that device's rules and queries.
+- See [SECURITY.md](SECURITY.md) for vulnerability reporting.
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.

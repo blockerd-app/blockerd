@@ -1,0 +1,5 @@
+build/
+.data/
+web/node_modules/
+.git/
+macos/Blocker.xcodeproj/
