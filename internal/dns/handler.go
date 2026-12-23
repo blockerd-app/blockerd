@@ -217,6 +217,18 @@ func (h *Handler) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 		}
 		if !h.remoteSkipped() {
 			if resp, err := h.askRemote(r.Copy(), remote, remoteTimeout); err == nil && resp != nil {
+				// If the remote Blocker server returned NXDOMAIN or no answer (and it is
+				// neither a blocked 0.0.0.0/:: sinkhole nor an HTTPS/SVCB NODATA reply),
+				// fall back to any local non-127.0.0.1 VPN loopback DNS stub (e.g. 127.0.0.5)
+				// so corporate hosts not listed in /etc/resolver/* still resolve.
+				if !hasAnswer(resp) && !isServiceBindingNoData(r, resp) {
+					if vpnStubs := h.vpnLoopbackSystemResolvers(); len(vpnStubs) > 0 {
+						if sysResp, _ := h.resolveServers(r, vpnStubs, " (vpn-fallback)", domainTimeout); hasAnswer(sysResp) {
+							reply(w, r, sysResp)
+							return
+						}
+					}
+				}
 				reply(w, r, resp)
 				return
 			}
@@ -549,6 +561,40 @@ func (h *Handler) resolveWith(r *mdns.Msg, domUps []string) (*mdns.Msg, string, 
 		return sysResp, sysUp, false
 	}
 	return resp, up, false
+}
+
+// vpnLoopbackSystemResolvers returns any non-127.0.0.1 IPv4 loopback DNS
+// servers currently reported by SystemDNS (e.g. 127.0.0.5:53 for a corporate
+// WireGuard/CSE VPN DNS stub). Regular LAN/DHCP servers and 127.0.0.1/::1 are
+// excluded so Remote DNS mode neither loops nor leaks NXDOMAINs to DHCP DNS.
+func (h *Handler) vpnLoopbackSystemResolvers() []string {
+	if h.SystemDNS == nil {
+		return nil
+	}
+	var out []string
+	for _, srv := range h.SystemDNS() {
+		if isVPNLoopbackServer(srv) {
+			out = append(out, srv)
+		}
+	}
+	return out
+}
+
+func isVPNLoopbackServer(srv string) bool {
+	s := strings.TrimSpace(srv)
+	if s == "" || strings.Contains(s, "://") {
+		return false
+	}
+	host := s
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		host = h
+	}
+	addr, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	if err != nil {
+		return false
+	}
+	a := addr.Unmap().WithZone("")
+	return a.Is4() && a.IsLoopback() && a != netip.AddrFrom4([4]byte{127, 0, 0, 1})
 }
 
 func (h *Handler) resolveSystem(r *mdns.Msg) (*mdns.Msg, string) {
@@ -909,8 +955,13 @@ func (h *Handler) askTimeout(r *mdns.Msg, up string, timeout time.Duration) *mdn
 	} else {
 		resp, err = h.udpPool.exchange(r, up, timeout)
 		if err == nil && resp != nil && resp.Truncated {
-			c := &mdns.Client{Net: "tcp", Timeout: timeout}
-			resp, _, err = c.Exchange(r, up)
+			if tcpConn, derr := dialDNSConn("tcp", up, timeout); derr == nil {
+				c := &mdns.Client{Net: "tcp", Timeout: timeout}
+				resp, _, err = c.ExchangeWithConn(r, tcpConn)
+				_ = tcpConn.Close()
+			} else {
+				err = derr
+			}
 		}
 	}
 	if err != nil || resp == nil || resp.Rcode == mdns.RcodeServerFailure {

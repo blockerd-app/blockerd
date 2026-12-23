@@ -343,7 +343,7 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, rows)
 }
 
-// GET /api/queries?page=1&limit=100&search=text&blocked=1|0
+// GET /api/queries?page=1&limit=100&search=text&blocked=1|0&client=id-or-ip
 // At most 100 rows per page. Clients only ever see their own queries.
 func (s *Server) queries(w http.ResponseWriter, r *http.Request) {
 	limit := min(intParam(r, "limit", 100), 100)
@@ -359,6 +359,13 @@ func (s *Server) queries(w http.ResponseWriter, r *http.Request) {
 	}
 	if id := who(r); !id.portalRead() {
 		ips, err := s.Store.ClientIPList(id.client)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		f.Restrict, f.IPs = true, ips
+	} else if clientParam := strings.TrimSpace(r.URL.Query().Get("client")); clientParam != "" {
+		ips, err := s.Store.ResolveClientFilterIPs(clientParam)
 		if err != nil {
 			fail(w, 500, err)
 			return

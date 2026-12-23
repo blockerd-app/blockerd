@@ -3,9 +3,12 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/blockerd-app/blockerd/internal/model"
 	"github.com/blockerd-app/blockerd/internal/store"
 )
 
@@ -101,5 +104,73 @@ func TestAdminClientManagementOfflineOnlinePauseRulesCategories(t *testing.T) {
 	rec = call(h, "10.0.0.1", http.MethodDelete, "/api/rules/"+strconv.FormatInt(added.ID, 10), adminTok, "")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /api/rules = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestQueryLogFilterByClient(t *testing.T) {
+	h, st := testModeServer(t, "server")
+
+	mac, err := st.CreateClient("Office Mac", []string{"10.0.2.50", "10.0.2.51"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tv, err := st.CreateClient("Apple TV", []string{"10.0.2.60"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tvTok, err := st.IssueToken(tv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now()
+	if err := st.InsertQueries([]model.Query{
+		{Time: now, Domain: "ads.example.com", QType: "A", Client: "10.0.2.50", Blocked: true},
+		{Time: now, Domain: "github.com", QType: "A", Client: "10.0.2.51", Blocked: false},
+		{Time: now, Domain: "netflix.com", QType: "A", Client: "10.0.2.60", Blocked: false},
+		{Time: now, Domain: "iot.example.org", QType: "A", Client: "10.0.2.99", Blocked: false},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	type pageResp struct {
+		Rows  []model.Query `json:"rows"`
+		Total int           `json:"total"`
+	}
+	fetch := func(tok, qs string) pageResp {
+		t.Helper()
+		rec := call(h, "10.0.2.1", http.MethodGet, "/api/queries?"+qs, tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/queries?%s = %d %s", qs, rec.Code, rec.Body)
+		}
+		var out pageResp
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// 1. Admin filters by multi-IP client ID -> returns both IPs' queries.
+	res := fetch(adminTok, "client="+url.QueryEscape(mac.ID))
+	if res.Total != 2 || len(res.Rows) != 2 {
+		t.Fatalf("filter by client ID: got total=%d rows=%d, want 2", res.Total, len(res.Rows))
+	}
+
+	// 2. Admin filters by client display name (case-insensitive) + blocked=1.
+	res = fetch(adminTok, "client="+url.QueryEscape("office mac")+"&blocked=1")
+	if res.Total != 1 || res.Rows[0].Domain != "ads.example.com" {
+		t.Fatalf("filter by client name+blocked: got %+v", res)
+	}
+
+	// 3. Admin filters by raw unconfigured IP address.
+	res = fetch(adminTok, "client=10.0.2.99")
+	if res.Total != 1 || res.Rows[0].Domain != "iot.example.org" {
+		t.Fatalf("filter by raw IP: got %+v", res)
+	}
+
+	// 4. Client token attempting ?client=<other> remains strictly isolated to its own queries.
+	res = fetch(tvTok, "client="+url.QueryEscape(mac.ID))
+	if res.Total != 1 || res.Rows[0].Domain != "netflix.com" {
+		t.Fatalf("client token must ignore ?client override: got %+v", res)
 	}
 }

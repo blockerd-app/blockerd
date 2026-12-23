@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -9,9 +10,40 @@ import (
 )
 
 const (
-	udpPoolMaxPerHost = 64
-	udpPoolIdleTTL    = 30 * time.Second
+	udpPoolMaxPerHost        = 64
+	udpPoolMaxPerVPNLoopback = 16
+	udpPoolIdleTTL           = 30 * time.Second
+
+	// Dedicated outbound source port range (below macOS's 49152..65535 ephemeral range)
+	// matching the PF `no rdr` rule so blockerd's own queries to local VPN loopback DNS
+	// stubs (e.g. 127.0.0.5:53, 127.0.0.6:53) reach them directly without looping.
+	vpnBypassPortStart = 45300
+	vpnBypassPortCount = 100
 )
+
+var vpnBypassPortCursor atomic.Uint32
+
+func dialDNSConn(network, addr string, timeout time.Duration) (*mdns.Conn, error) {
+	if isVPNLoopbackServer(addr) {
+		start := int(vpnBypassPortCursor.Add(1) % vpnBypassPortCount)
+		for i := 0; i < vpnBypassPortCount; i++ {
+			port := vpnBypassPortStart + (start+i)%vpnBypassPortCount
+			var laddr net.Addr
+			if network == "tcp" {
+				laddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}
+			} else {
+				laddr = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}
+			}
+			d := &net.Dialer{Timeout: timeout, LocalAddr: laddr}
+			raw, err := d.Dial(network, addr)
+			if err == nil {
+				return &mdns.Conn{Conn: raw, UDPSize: mdns.DefaultMsgSize}, nil
+			}
+		}
+	}
+	c := &mdns.Client{Net: network, Timeout: timeout}
+	return c.Dial(addr)
+}
 
 type pooledUDPConn struct {
 	conn     *mdns.Conn
@@ -31,7 +63,11 @@ func (p *udpPool) bucket(addr string) chan *pooledUDPConn {
 	if v, ok := p.pools.Load(addr); ok {
 		return v.(chan *pooledUDPConn)
 	}
-	ch := make(chan *pooledUDPConn, udpPoolMaxPerHost)
+	capN := udpPoolMaxPerHost
+	if isVPNLoopbackServer(addr) {
+		capN = udpPoolMaxPerVPNLoopback
+	}
+	ch := make(chan *pooledUDPConn, capN)
 	actual, _ := p.pools.LoadOrStore(addr, ch)
 	return actual.(chan *pooledUDPConn)
 }
@@ -77,7 +113,7 @@ func (p *udpPool) exchange(r *mdns.Msg, addr string, timeout time.Duration) (*md
 	pc := p.get(addr)
 	reused := pc != nil
 	if pc == nil {
-		conn, err := c.Dial(addr)
+		conn, err := dialDNSConn("udp", addr, timeout)
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +125,7 @@ func (p *udpPool) exchange(r *mdns.Msg, addr string, timeout time.Duration) (*md
 		_ = pc.conn.Close()
 		// If a stale pooled socket failed (e.g. network change), retry once on a fresh socket.
 		if reused {
-			conn, derr := c.Dial(addr)
+			conn, derr := dialDNSConn("udp", addr, timeout)
 			if derr != nil {
 				return nil, derr
 			}

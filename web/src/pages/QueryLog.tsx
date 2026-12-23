@@ -29,6 +29,7 @@ const BLOCK = 10 // page numbers shown at once
 
 interface QueryLogProps {
   initialSearch?: string
+  initialClient?: string
   license?: LicenseStatus
   proAvailable?: boolean
   readOnly?: boolean
@@ -177,13 +178,14 @@ function QueryStatusCell({ row }: { row: Query }) {
   )
 }
 
-export default function QueryLog({ initialSearch, license, proAvailable = proExt.proEnabled, readOnly = false, onOpenUpgrade }: QueryLogProps = {}) {
+export default function QueryLog({ initialSearch, initialClient, license, proAvailable = proExt.proEnabled, readOnly = false, onOpenUpgrade }: QueryLogProps = {}) {
   const qc = useQueryClient()
   const toast = useToast()
   const [page, setPage] = useState(1)
   const [input, setInput] = useState(initialSearch ?? '')
   const [search, setSearch] = useState(initialSearch ?? '')
   const [status, setStatus] = useState<'' | '1' | '0'>('')
+  const [clientFilter, setClientFilter] = useState(initialClient ?? '')
   const [live, setLive] = useState(true)
   const [fresh, setFresh] = useState<Query[]>([])
   const [explainRow, setExplainRow] = useState<{ domain: string; qtype: string } | null>(null)
@@ -210,17 +212,43 @@ export default function QueryLog({ initialSearch, license, proAvailable = proExt
     }
   }, [initialSearch])
 
-  const data = useQuery({
-    queryKey: ['queries', page, search, status],
-    queryFn: () => api.queries({ page, search, blocked: status }),
-    placeholderData: keepPreviousData,
-  })
+  useEffect(() => {
+    if (initialClient !== undefined) {
+      setClientFilter(initialClient)
+      setFresh([])
+      setPage(1)
+    }
+  }, [initialClient])
 
-  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false }) // admin only
+  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false }) // admin / read-only portal
   const names: Record<string, string> = Object.fromEntries(
     clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c.name])) ?? []
   )
+  const ipToClientId: Record<string, string> = Object.fromEntries(
+    clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c.id])) ?? []
+  )
 
+  // If clientFilter was passed as a display name (e.g. from Dashboard) or IP, normalize to the matching client ID.
+  useEffect(() => {
+    if (!clientFilter || !clients.data?.length) return
+    const exactId = clients.data.some((c) => c.id === clientFilter)
+    if (exactId) return
+    const lower = clientFilter.toLowerCase()
+    const match = clients.data.find(
+      (c) => c.name.toLowerCase() === lower || c.ips.includes(clientFilter)
+    )
+    if (match) {
+      setClientFilter(match.id)
+    }
+  }, [clientFilter, clients.data])
+
+  const data = useQuery({
+    queryKey: ['queries', page, search, status, clientFilter],
+    queryFn: () => api.queries({ page, search, blocked: status, client: clientFilter || undefined }),
+    placeholderData: keepPreviousData,
+  })
+
+  const portalClients = clients.isSuccess
   const admin = clients.isSuccess && !readOnly
 
   const retentionQ = useQuery({
@@ -310,20 +338,51 @@ export default function QueryLog({ initialSearch, license, proAvailable = proExt
     },
   })
 
-  // New queries stream in only on the first, unfiltered page
+  // Resolve the selected client's IPs so live SSE streaming stays accurate while filtered by client.
+  const selectedClient = clients.data?.find(
+    (c) =>
+      c.id === clientFilter ||
+      c.name.toLowerCase() === clientFilter.toLowerCase() ||
+      c.ips.includes(clientFilter)
+  )
+  const allowedStreamIPs = clientFilter
+    ? new Set(selectedClient ? selectedClient.ips : [clientFilter])
+    : null
+  const allowedStreamKey = allowedStreamIPs ? [...allowedStreamIPs].sort().join(',') : ''
+
+  // Build dropdown options from known clients (+ raw value if filtering by an unlisted IP).
+  const clientOptions = (clients.data ?? []).map((c) => {
+    let label = c.name
+    if (c.ips.length === 1 && c.ips[0] !== c.name) {
+      label = `${c.name} (${c.ips[0]})`
+    } else if (c.ips.length > 1) {
+      label = `${c.name} (${c.ips.length} IPs)`
+    }
+    return { value: c.id, label }
+  })
+  if (clientFilter && !clientOptions.some((o) => o.value === clientFilter)) {
+    clientOptions.unshift({ value: clientFilter, label: clientFilter })
+  }
+
+  // New queries stream in on page 1 when no text/status filter is active (supports live per-client filtering!)
   const streaming = live && page === 1 && !search && !status
   useEffect(() => {
     setFresh([])
-  }, [data.dataUpdatedAt])
+  }, [data.dataUpdatedAt, clientFilter])
 
   useEffect(() => {
     if (!streaming) return
+    const allowed = clientFilter ? new Set(allowedStreamKey ? allowedStreamKey.split(',') : []) : null
     const es = new EventSource(
       '/api/stream' + (token() ? `?token=${encodeURIComponent(token())}` : '')
     )
-    es.onmessage = (e) => setFresh((r) => [JSON.parse(e.data) as Query, ...r].slice(0, PAGE_SIZE))
+    es.onmessage = (e) => {
+      const q = JSON.parse(e.data) as Query
+      if (allowed && !allowed.has(q.client)) return
+      setFresh((r) => [q, ...r].slice(0, PAGE_SIZE))
+    }
     return () => es.close()
-  }, [streaming])
+  }, [streaming, clientFilter, allowedStreamKey])
 
   const loaded = data.data?.rows ?? []
   const rows = (streaming ? [...fresh, ...loaded] : loaded).slice(0, PAGE_SIZE)
@@ -380,6 +439,26 @@ export default function QueryLog({ initialSearch, license, proAvailable = proExt
             </button>
           )}
         </div>
+
+        {portalClients && (
+          <select
+            aria-label="Client Filter"
+            className="select-input client-filter-select"
+            value={clientFilter}
+            onChange={(e) => {
+              setClientFilter(e.target.value)
+              setFresh([])
+              setPage(1)
+            }}
+          >
+            <option value="">All Clients</option>
+            {clientOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           aria-label="Result Filter"
@@ -454,7 +533,32 @@ export default function QueryLog({ initialSearch, license, proAvailable = proExt
               <tr key={`${r.time}-${r.domain}-${i}`} className={r.blocked ? 'row-blocked' : ''}>
                 <td className="cell-time">{new Date(r.time).toLocaleTimeString()}</td>
                 <td className="cell-client">
-                  <span className="client-pill">{names[r.client] ?? r.client}</span>
+                  {portalClients ? (
+                    (() => {
+                      const targetVal = ipToClientId[r.client] ?? r.client
+                      const isActive = clientFilter === targetVal || clientFilter === r.client
+                      return (
+                        <button
+                          type="button"
+                          className={`client-pill clickable ${isActive ? 'active' : ''}`}
+                          title={
+                            isActive
+                              ? `Showing ${names[r.client] ?? r.client} (${r.client}) — click to show all clients`
+                              : `Filter logs by ${names[r.client] ?? r.client} (${r.client})`
+                          }
+                          onClick={() => {
+                            setClientFilter(isActive ? '' : targetVal)
+                            setFresh([])
+                            setPage(1)
+                          }}
+                        >
+                          {names[r.client] ?? r.client}
+                        </button>
+                      )
+                    })()
+                  ) : (
+                    <span className="client-pill">{names[r.client] ?? r.client}</span>
+                  )}
                 </td>
                 <td className="domain cell-domain">
                   <code>{r.domain}</code>

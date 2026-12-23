@@ -71,7 +71,7 @@ XCB        = xcodebuild -project $(APP_PROJ) -scheme $(APP_SCHEME)
 	allmac cleanmac buildmac buildapp stagemac packagemac \
 	packagewin packagelinux packagewin-cross packagelinux-cross packagelinux-server \
 	package-mac-release package-release upload-r2 upload-downloads-page sync-lists-r2 update-embedded-list \
-	export-oss test-community test-pro \
+	export-oss sync-oss push-all test-community test-pro \
 	client-run-mac client-run-windows client-run-linux
 
 
@@ -280,8 +280,16 @@ test-community: ## run pure open-source Community Go tests
 test-pro:       ## run full Pro Go tests (requires pro/)
 	go test -tags pro ./...
 
-export-oss:     ## export scrubbed public open-source repo to build.noindex/oss-export
-	./scripts/export-oss.sh
+OSS_DIR ?= ../blockerd
+
+push-all:       ## commit (if needed) & push blockerd-pro, then sync, test & push public blockerd (MSG="...")
+	./scripts/push-all.sh "$(MSG)"
+
+sync-oss:       ## incrementally sync Community changes into $(OSS_DIR) (preserves git history; pass MSG="..." PUSH=1)
+	./scripts/export-oss.sh "$(OSS_DIR)" "$(MSG)"
+
+export-oss:     ## export fresh single-commit OSS snapshot to build.noindex/oss-export
+	FRESH=1 ./scripts/export-oss.sh build.noindex/oss-export
 
 bench:          ## run in-process DNS & Threat Intel Go benchmarks (QPS, latency, allocs)
 	go test $(GO_TAGS) -run=^$$ -bench=. -benchmem -benchtime=2s ./internal/dns/... $(if $(filter pro,$(EDITION)),./pro/intel/...)

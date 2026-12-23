@@ -695,6 +695,23 @@ func (s *Store) ClientIPList(cid string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// ResolveClientFilterIPs resolves a query-log client filter (which may be a client ID,
+// a client display name, or a raw IP address) to the exact IP addresses to match.
+func (s *Store) ResolveClientFilterIPs(ref string) ([]string, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, nil
+	}
+	if s.ClientExists(ref) {
+		return s.ClientIPList(ref)
+	}
+	var id string
+	if err := s.db.QueryRow(`SELECT id FROM clients WHERE LOWER(name)=LOWER(?) LIMIT 1`, ref).Scan(&id); err == nil && id != "" {
+		return s.ClientIPList(id)
+	}
+	return []string{ref}, nil
+}
+
 func (s *Store) RecentFor(ips []string, limit int) ([]model.Query, error) {
 	if len(ips) == 0 {
 		return []model.Query{}, nil

@@ -39,7 +39,7 @@ const RANGES: [string, number][] = [
 const fmt = (n: number) => n.toLocaleString()
 
 interface DashboardProps {
-  onNavigate?: (tab: string, filter?: { search?: string }) => void
+  onNavigate?: (tab: string, filter?: { search?: string; client?: string }) => void
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -609,7 +609,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                           <button
                             className="icon-action-btn"
                             title="Inspect client queries"
-                            onClick={() => onNavigate('Query log', { search: c.name })}
+                            onClick={() => onNavigate('Query log', { client: c.name })}
                           >
                             <ExternalLink size={12} />
                           </button>

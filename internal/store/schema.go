@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS queries(
 CREATE INDEX IF NOT EXISTS idx_queries_ts ON queries(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_queries_ts_id ON queries(ts DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_queries_client_ts ON queries(client, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_queries_client_id ON queries(client, id DESC);
 CREATE INDEX IF NOT EXISTS idx_queries_blocked_ts ON queries(blocked, ts DESC);
 
 CREATE TABLE IF NOT EXISTS lists(

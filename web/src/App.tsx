@@ -168,6 +168,7 @@ export default function App() {
   }
   const [pause, setPause] = useState(300)
   const [queryLogSearch, setQueryLogSearch] = useState('')
+  const [queryLogClient, setQueryLogClient] = useState('')
   const [showTokenModal, setShowTokenModal] = useState(false)
   const [showLicenseModal, setShowLicenseModal] = useState(false)
   const [tokenInput, setTokenInput] = useState(token())
@@ -239,9 +240,14 @@ export default function App() {
     return `${mins.toString().padStart(2, '0')}:${remSecs.toString().padStart(2, '0')}`
   }
 
-  const handleNavigate = (targetTab: string, filter?: { search?: string }) => {
-    if (filter?.search) {
+  const handleNavigate = (targetTab: string, filter?: { search?: string; client?: string }) => {
+    if (filter?.search !== undefined) {
       setQueryLogSearch(filter.search)
+      if (filter.client === undefined) setQueryLogClient('')
+    }
+    if (filter?.client !== undefined) {
+      setQueryLogClient(filter.client)
+      if (filter.search === undefined) setQueryLogSearch('')
     }
     if (FILTERING_SUBTABS.some((s) => s.id === targetTab)) {
       setFilteringSub(targetTab)
@@ -590,6 +596,7 @@ export default function App() {
                 setOpenMenu(null)
                 if (t.id === 'Query log' || t.id === 'My queries') {
                   setQueryLogSearch('')
+                  setQueryLogClient('')
                 }
                 setChosen(t.id)
               }}
@@ -672,6 +679,7 @@ export default function App() {
         {(tab === 'Query log' || tab === 'My queries') && (
           <QueryLog
             initialSearch={queryLogSearch}
+            initialClient={queryLogClient}
             license={lic.data}
             proAvailable={proAvailable}
             readOnly={readOnly}

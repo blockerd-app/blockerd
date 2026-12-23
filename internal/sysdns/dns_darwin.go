@@ -17,7 +17,8 @@ import (
 var resolverDir = "/etc/resolver"
 
 // GetSystemUpstreamDNS returns the DNS servers macOS is currently configured to
-// use (DHCP or manual), in priority order, without loopback addresses.
+// use (DHCP, manual, or non-127.0.0.1 VPN loopback stubs like 127.0.0.5), in
+// priority order, excluding 127.0.0.1 and ::1 to prevent self-loops.
 func GetSystemUpstreamDNS() []string {
 	o, err := out("scutil", "--dns")
 	if err != nil {
@@ -252,7 +253,7 @@ func parseScutilDNS(out string) []string {
 			hasDomain = true
 		case strings.HasPrefix(line, "nameserver["):
 			if _, ip, ok := strings.Cut(line, ":"); ok {
-				if ip = strings.TrimSpace(ip); ip != "" && !isLoopbackIP(ip) {
+				if ip = strings.TrimSpace(ip); ip != "" && !isSelfLoopbackStr(ip) {
 					cur = append(cur, ip)
 				}
 			}
@@ -262,6 +263,9 @@ func parseScutilDNS(out string) []string {
 	return servers
 }
 
-func isLoopbackIP(ip string) bool {
-	return ip == "::1" || strings.HasPrefix(ip, "127.")
+func isSelfLoopbackStr(ip string) bool {
+	if addr, err := netip.ParseAddr(strings.TrimSpace(ip)); err == nil {
+		return isSelfLoopback(addr)
+	}
+	return ip == "::1" || ip == "127.0.0.1"
 }

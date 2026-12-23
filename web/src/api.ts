@@ -326,9 +326,9 @@ export const api = {
     req<DomainCount[]>(`/api/top?status=${status}&hours=${h}&limit=10`),
   clientStats: (h = 24) => req<ClientStat[]>(`/api/stats/clients?hours=${h}&limit=50`),
   timeline: (h = 24) => req<Bucket[]>(`/api/timeline?hours=${h}`),
-  queries: (p: { page: number; search?: string; blocked?: "" | "1" | "0" }) =>
+  queries: (p: { page: number; search?: string; blocked?: "" | "1" | "0"; client?: string }) =>
     req<QueryPage>(
-      `/api/queries?page=${p.page}&limit=100${p.search ? `&search=${encodeURIComponent(p.search)}` : ""}${p.blocked ? `&blocked=${p.blocked}` : ""}`,
+      `/api/queries?page=${p.page}&limit=100${p.search ? `&search=${encodeURIComponent(p.search)}` : ""}${p.blocked ? `&blocked=${p.blocked}` : ""}${p.client ? `&client=${encodeURIComponent(p.client)}` : ""}`,
     ),
   blocking: (self: boolean) => req<BlockingState>(`/api/blocking${self ? "?self=1" : ""}`),
   setBlocking: (enabled: boolean, seconds = 0, self = false) =>

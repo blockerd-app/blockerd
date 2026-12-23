@@ -61,11 +61,12 @@ func PFRules(port int, lanIf, lanIP string) string {
 		fmt.Fprintf(&b, "rdr pass on lo0 inet proto { tcp udp } from any to %s port 53 -> %s port %s\n", lanIP, lanIP, p)
 		fmt.Fprintf(&b, "rdr pass on %s inet proto { tcp udp } from any to %s port 53 -> %s port %s\n", lanIf, lanIP, lanIP, p)
 	}
-	// Redirect 127.0.0.1:53 to blockerd, leave other loopback aliases (e.g.
-	// 127.0.0.5:53 used by VPN/split-DNS stubs in /etc/resolver/*) untouched,
-	// and redirect external port-53 traffic bent onto lo0 by the route-to rule.
-	fmt.Fprintf(&b, "rdr pass on lo0 inet proto { tcp udp } from any to 127.0.0.1 port 53 -> 127.0.0.1 port %s\n", p)
-	b.WriteString("no rdr on lo0 inet proto { tcp udp } from any to 127.0.0.0/8 port 53\n")
+	// Let blockerd's own outbound queries to local VPN loopback stubs (e.g. 127.0.0.5:53,
+	// 127.0.0.6:53) bypass redirection via dedicated source ports 45300:45399 (below macOS's
+	// 49152..65535 ephemeral range), while redirecting ALL user/system port-53 traffic —
+	// including traffic sent to 127.0.0.1:53, VPN loopback resolvers like 127.0.0.5:53, and
+	// external DNS bent onto lo0 by the route-to rule — into blockerd.
+	b.WriteString("no rdr on lo0 inet proto { tcp udp } from any port 45300:45399 to 127.0.0.0/8 port 53\n")
 	fmt.Fprintf(&b, "rdr pass on lo0 inet proto { tcp udp } from any to any port 53 -> 127.0.0.1 port %s\n", p)
 	b.WriteString("pass out on ! lo0 route-to lo0 inet proto { tcp udp } from any to any port 53 user != root keep state\n")
 	return b.String()

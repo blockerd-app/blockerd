@@ -28,8 +28,10 @@ resolver #3
   nameserver[0] : 10.9.9.9
 
 resolver #4
-  nameserver[0] : 127.0.0.5
-  nameserver[1] : 192.168.1.1
+  nameserver[0] : 127.0.0.1
+  nameserver[1] : ::1
+  nameserver[2] : 127.0.0.5
+  nameserver[3] : 192.168.1.1
 
 DNS configuration (for scoped queries)
 
@@ -37,7 +39,7 @@ resolver #1
   nameserver[0] : 172.16.0.1
   if_index : 14 (en0)
 `
-	want := []string{"192.168.1.1", "fe80::1%en0"}
+	want := []string{"192.168.1.1", "fe80::1%en0", "127.0.0.5"}
 	if got := parseScutilDNS(out); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
@@ -49,8 +51,7 @@ resolver #1
 func TestPFRulesInterceptEverythingExceptRoot(t *testing.T) {
 	got := PFRules(5300, "", "")
 	for _, want := range []string{
-		"rdr pass on lo0 inet proto { tcp udp } from any to 127.0.0.1 port 53 -> 127.0.0.1 port 5300",
-		"no rdr on lo0 inet proto { tcp udp } from any to 127.0.0.0/8 port 53",
+		"no rdr on lo0 inet proto { tcp udp } from any port 45300:45399 to 127.0.0.0/8 port 53",
 		"rdr pass on lo0 inet proto { tcp udp } from any to any port 53 -> 127.0.0.1 port 5300",
 		"pass out on ! lo0 route-to lo0 inet proto { tcp udp } from any to any port 53 user != root keep state",
 	} {
@@ -58,11 +59,10 @@ func TestPFRulesInterceptEverythingExceptRoot(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	iLocal := strings.Index(got, "to 127.0.0.1 port 53")
 	iNoRdr := strings.Index(got, "no rdr on lo0")
 	iAny := strings.Index(got, "to any port 53 -> 127")
-	if !(iLocal >= 0 && iNoRdr > iLocal && iAny > iNoRdr) {
-		t.Errorf("PF lo0 rule order wrong (want 127.0.0.1 < no rdr 127/8 < any):\n%s", got)
+	if !(iNoRdr >= 0 && iAny > iNoRdr) {
+		t.Errorf("PF lo0 rule order wrong (want no rdr bypass < catch-all rdr):\n%s", got)
 	}
 	lan := PFRules(5300, "en0", "192.168.1.5")
 	if i, j := strings.Index(lan, "to 192.168.1.5 port 53"), strings.Index(lan, "to any port 53 -> 127"); i < 0 || j < 0 || i > j {

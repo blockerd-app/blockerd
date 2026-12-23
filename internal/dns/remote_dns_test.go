@@ -145,3 +145,122 @@ func TestHandlerRemoteDNSForwardingAndFallback(t *testing.T) {
 		t.Fatalf("local OnQuery logged after disable = %d, want 1", logged.Load())
 	}
 }
+
+func TestHandlerRemoteDNSVPNLoopbackFallback(t *testing.T) {
+	// Mock remote BlockerD server: returns NXDOMAIN for unknown corporate host,
+	// returns 0.0.0.0 for blocked ad, and returns 93.184.216.34 for public host.
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteAddr := pc.LocalAddr().String()
+	var remoteHits atomic.Int32
+	remoteSrv := &mdns.Server{
+		PacketConn: pc,
+		Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
+			remoteHits.Add(1)
+			m := new(mdns.Msg)
+			m.SetReply(r)
+			q := r.Question[0]
+			switch q.Name {
+			case "internal.corp.":
+				m.SetRcode(r, mdns.RcodeNameError)
+			case "ad.tracker.":
+				m.Answer = []mdns.RR{&mdns.A{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeA, Class: mdns.ClassINET, Ttl: 60}, A: net.IPv4zero}}
+			case "public.example.":
+				m.Answer = []mdns.RR{&mdns.A{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeA, Class: mdns.ClassINET, Ttl: 60}, A: net.ParseIP("93.184.216.34")}}
+			default:
+				m.SetRcode(r, mdns.RcodeNameError)
+			}
+			_ = w.WriteMsg(m)
+		}),
+	}
+	go func() { _ = remoteSrv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = remoteSrv.Shutdown() })
+
+	// Mock corporate VPN DNS stub on 127.0.0.5:<ephemeral> (or skip if OS disallows binding 127.0.0.5)
+	vpnPC, err := net.ListenPacket("udp", "127.0.0.5:0")
+	if err != nil {
+		// On machines without 127.0.0.5 configured on lo0, verify pure predicate directly and skip socket test.
+		if !isVPNLoopbackServer("127.0.0.5:53") || isVPNLoopbackServer("127.0.0.1:53") || isVPNLoopbackServer("10.0.2.131:53") {
+			t.Fatal("isVPNLoopbackServer predicate failed")
+		}
+		t.Skipf("127.0.0.5 not bound on lo0: %v", err)
+	}
+	vpnAddr := vpnPC.LocalAddr().String()
+	var vpnHits atomic.Int32
+	var vpnSrcPort atomic.Int32
+	vpnSrv := &mdns.Server{
+		PacketConn: vpnPC,
+		Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
+			vpnHits.Add(1)
+			if ua, ok := w.RemoteAddr().(*net.UDPAddr); ok {
+				vpnSrcPort.Store(int32(ua.Port))
+			}
+			m := new(mdns.Msg)
+			m.SetReply(r)
+			q := r.Question[0]
+			if q.Name == "internal.corp." {
+				m.Answer = []mdns.RR{&mdns.A{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeA, Class: mdns.ClassINET, Ttl: 60}, A: net.ParseIP("10.200.1.42")}}
+			} else {
+				m.SetRcode(r, mdns.RcodeNameError)
+			}
+			_ = w.WriteMsg(m)
+		}),
+	}
+	go func() { _ = vpnSrv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = vpnSrv.Shutdown() })
+
+	// Also verify a non-loopback secondary DHCP server is NEVER queried on NXDOMAIN in remote mode.
+	dhcpAddr, dhcpHits := delayedResolver(t, "10.0.0.222", 0)
+
+	h := &Handler{
+		Matcher:   stubMatcher{},
+		Upstreams: []string{dhcpAddr},
+		Cache:     NewCache(100),
+		SystemDNS: func() []string { return []string{"127.0.0.1:53", vpnAddr, dhcpAddr} },
+	}
+	h.SetRemoteDNS(remoteAddr)
+	t.Cleanup(func() { _ = h.Close() })
+
+	ask := func(name string, qt uint16) *mdns.Msg {
+		req := new(mdns.Msg)
+		req.SetQuestion(mdns.Fqdn(name), qt)
+		w := &captureWriter{remote: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 55555}}
+		h.ServeDNS(w, req)
+		return w.msg
+	}
+
+	// 1. Public domain answered by remote -> VPN stub NOT queried (0 overhead).
+	resp := ask("public.example", mdns.TypeA)
+	if resp == nil || len(resp.Answer) != 1 || !resp.Answer[0].(*mdns.A).A.Equal(net.ParseIP("93.184.216.34")) {
+		t.Fatalf("public.example = %v", resp)
+	}
+	if vpnHits.Load() != 0 {
+		t.Fatalf("vpnHits after public query = %d, want 0", vpnHits.Load())
+	}
+
+	// 2. Blocked ad returns 0.0.0.0 from remote -> VPN stub NOT queried (no ad leak!).
+	resp = ask("ad.tracker", mdns.TypeA)
+	if resp == nil || len(resp.Answer) != 1 || !resp.Answer[0].(*mdns.A).A.Equal(net.IPv4zero) {
+		t.Fatalf("ad.tracker = %v", resp)
+	}
+	if vpnHits.Load() != 0 {
+		t.Fatalf("vpnHits after blocked query = %d, want 0", vpnHits.Load())
+	}
+
+	// 3. Unlisted internal corporate host -> remote NXDOMAIN -> falls back to 127.0.0.5 VPN stub!
+	resp = ask("internal.corp", mdns.TypeA)
+	if resp == nil || len(resp.Answer) != 1 || !resp.Answer[0].(*mdns.A).A.Equal(net.ParseIP("10.200.1.42")) {
+		t.Fatalf("internal.corp = %v, want 10.200.1.42 via VPN stub", resp)
+	}
+	if vpnHits.Load() != 1 {
+		t.Fatalf("vpnHits after internal.corp = %d, want 1", vpnHits.Load())
+	}
+	if sp := vpnSrcPort.Load(); sp < vpnBypassPortStart || sp >= vpnBypassPortStart+vpnBypassPortCount {
+		t.Fatalf("vpn stub saw source port %d, want [%d, %d) for PF bypass", sp, vpnBypassPortStart, vpnBypassPortStart+vpnBypassPortCount)
+	}
+	if dhcpHits.Load() != 0 {
+		t.Fatalf("dhcpHits = %d, want 0 (must not leak NXDOMAIN to non-loopback DHCP servers)", dhcpHits.Load())
+	}
+}
