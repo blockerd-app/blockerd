@@ -2,9 +2,11 @@ package dns
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	mdns "github.com/miekg/dns"
@@ -25,6 +27,33 @@ type entry struct {
 	exp     time.Time     // fresh until
 	ttl     time.Duration // original TTL (prefetch threshold)
 	staleOK bool          // only positive answers may be served stale
+	hits    *atomic.Uint64
+}
+
+// CacheEntry describes one live entry in the DNS response cache for inspection.
+type CacheEntry struct {
+	Domain  string   `json:"domain"`
+	QType   string   `json:"qtype"`
+	Rcode   string   `json:"rcode"`
+	Answers []string `json:"answers"`
+	Hits    uint64   `json:"hits"`
+	TTLSec  int      `json:"ttl_sec"`
+	OrigTTL int      `json:"orig_ttl"`
+	State   string   `json:"state"` // fresh | prefetch | stale
+}
+
+// CacheStats summarizes in-memory DNS cache health and utilization.
+type CacheStats struct {
+	Entries  int            `json:"entries"`
+	Capacity int            `json:"capacity"`
+	Hits     uint64         `json:"hits"`
+	Misses   uint64         `json:"misses"`
+	Fresh    int            `json:"fresh"`
+	Prefetch int            `json:"prefetch"`
+	Stale    int            `json:"stale"`
+	Positive int            `json:"positive"`
+	Negative int            `json:"negative"`
+	ByType   map[string]int `json:"by_type"`
 }
 
 const cacheShards = 64
@@ -41,6 +70,8 @@ type Cache struct {
 	shards   [cacheShards]cacheShard
 	perShard int
 	StaleFor time.Duration // serve expired positive answers for this long (0 = off)
+	hits     atomic.Uint64
+	misses   atomic.Uint64
 }
 
 func NewCache(max int) *Cache {
@@ -77,12 +108,17 @@ func (c *Cache) Get(key string) (*mdns.Msg, State) {
 	e, ok := s.m[key]
 	s.mu.RUnlock()
 	if !ok {
+		c.misses.Add(1)
 		return nil, Miss
 	}
 	stale := c.StaleFor
 	now := time.Now()
 	switch {
 	case now.Before(e.exp):
+		c.hits.Add(1)
+		if e.hits != nil {
+			e.hits.Add(1)
+		}
 		out := e.msg.Copy()
 		shiftTTL(out, uint32(now.Sub(e.stored).Seconds()))
 		if e.exp.Sub(now) < e.ttl/10 {
@@ -90,10 +126,15 @@ func (c *Cache) Get(key string) (*mdns.Msg, State) {
 		}
 		return out, Fresh
 	case e.staleOK && stale > 0 && now.Before(e.exp.Add(stale)):
+		c.hits.Add(1)
+		if e.hits != nil {
+			e.hits.Add(1)
+		}
 		out := e.msg.Copy()
 		setTTL(out, 30)
 		return out, Stale
 	}
+	c.misses.Add(1)
 	return nil, Miss
 }
 
@@ -151,6 +192,11 @@ func (c *Cache) Put(key string, m *mdns.Msg) {
 	}
 	s := c.shard(key)
 	s.mu.Lock()
+	if prev, exists := s.m[key]; exists && prev.hits != nil {
+		ent.hits = prev.hits
+	} else {
+		ent.hits = &atomic.Uint64{}
+	}
 	if len(s.m) >= c.perShard {
 		for k := range s.m { // random eviction within shard
 			delete(s.m, k)
@@ -212,6 +258,172 @@ func (c *Cache) Len() int {
 		s.mu.RUnlock()
 	}
 	return n
+}
+
+// Snapshot inspects all live cached entries across shards, returning aggregate
+// cache stats plus a filtered, sorted, paginated slice of entries.
+func (c *Cache) Snapshot(search, qtypeFilter, sortBy string, page, limit int) (CacheStats, []CacheEntry, int) {
+	now := time.Now()
+	stale := c.StaleFor
+	searchLower := strings.ToLower(strings.TrimSpace(search))
+	typeFilter := strings.ToUpper(strings.TrimSpace(qtypeFilter))
+
+	stats := CacheStats{
+		Capacity: c.perShard * cacheShards,
+		Hits:     c.hits.Load(),
+		Misses:   c.misses.Load(),
+		ByType:   map[string]int{},
+	}
+
+	var matched []CacheEntry
+	for i := range c.shards {
+		s := &c.shards[i]
+		s.mu.RLock()
+		for k, e := range s.m {
+			var stateStr string
+			var ttlRem int
+			switch {
+			case now.Before(e.exp):
+				rem := int(math.Ceil(e.exp.Sub(now).Seconds()))
+				if rem < 0 {
+					rem = 0
+				}
+				ttlRem = rem
+				if e.exp.Sub(now) < e.ttl/10 {
+					stateStr = "prefetch"
+					stats.Prefetch++
+				} else {
+					stateStr = "fresh"
+					stats.Fresh++
+				}
+			case e.staleOK && stale > 0 && now.Before(e.exp.Add(stale)):
+				stateStr = "stale"
+				ttlRem = 0
+				stats.Stale++
+			default:
+				continue
+			}
+
+			parts := strings.SplitN(k, "|", 3)
+			if len(parts) != 3 {
+				continue
+			}
+			domain := parts[0]
+			qtNum, _ := strconv.Atoi(parts[1])
+			qtypeStr := mdns.TypeToString[uint16(qtNum)]
+			if qtypeStr == "" {
+				qtypeStr = parts[1]
+			}
+			rcodeStr := mdns.RcodeToString[e.msg.Rcode]
+			if rcodeStr == "" {
+				rcodeStr = strconv.Itoa(e.msg.Rcode)
+			}
+
+			stats.Entries++
+			stats.ByType[qtypeStr]++
+			if e.msg.Rcode == mdns.RcodeNameError || len(e.msg.Answer) == 0 {
+				stats.Negative++
+			} else {
+				stats.Positive++
+			}
+
+			if typeFilter != "" && typeFilter != "ALL" {
+				if typeFilter == "NXDOMAIN" {
+					if e.msg.Rcode != mdns.RcodeNameError {
+						continue
+					}
+				} else if qtypeStr != typeFilter {
+					continue
+				}
+			}
+
+			ans := extractAnswerList(e.msg)
+			if searchLower != "" {
+				hitSearch := strings.Contains(domain, searchLower)
+				if !hitSearch {
+					for _, a := range ans {
+						if strings.Contains(strings.ToLower(a), searchLower) {
+							hitSearch = true
+							break
+						}
+					}
+				}
+				if !hitSearch {
+					continue
+				}
+			}
+
+			var hits uint64
+			if e.hits != nil {
+				hits = e.hits.Load()
+			}
+			matched = append(matched, CacheEntry{
+				Domain:  domain,
+				QType:   qtypeStr,
+				Rcode:   rcodeStr,
+				Answers: ans,
+				Hits:    hits,
+				TTLSec:  ttlRem,
+				OrigTTL: int(e.ttl.Seconds()),
+				State:   stateStr,
+			})
+		}
+		s.mu.RUnlock()
+	}
+
+	switch sortBy {
+	case "ttl_asc":
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].TTLSec != matched[j].TTLSec {
+				return matched[i].TTLSec < matched[j].TTLSec
+			}
+			return matched[i].Domain < matched[j].Domain
+		})
+	case "ttl_desc":
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].TTLSec != matched[j].TTLSec {
+				return matched[i].TTLSec > matched[j].TTLSec
+			}
+			return matched[i].Domain < matched[j].Domain
+		})
+	case "domain":
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].Domain != matched[j].Domain {
+				return matched[i].Domain < matched[j].Domain
+			}
+			return matched[i].QType < matched[j].QType
+		})
+	default: // "hits" (top cache-hit domains first)
+		sort.Slice(matched, func(i, j int) bool {
+			if matched[i].Hits != matched[j].Hits {
+				return matched[i].Hits > matched[j].Hits
+			}
+			if matched[i].TTLSec != matched[j].TTLSec {
+				return matched[i].TTLSec > matched[j].TTLSec
+			}
+			return matched[i].Domain < matched[j].Domain
+		})
+	}
+
+	total := len(matched)
+	if limit <= 0 {
+		limit = 25
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if page < 1 {
+		page = 1
+	}
+	start := (page - 1) * limit
+	if start >= total {
+		return stats, []CacheEntry{}, total
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	return stats, matched[start:end], total
 }
 
 func eachRR(m *mdns.Msg, f func(h *mdns.RR_Header)) {

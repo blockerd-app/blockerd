@@ -21,9 +21,10 @@ type GravityLookup interface {
 type Rules struct {
 	Block, Allow     map[string]struct{}
 	BlockRe, AllowRe []*regexp.Regexp
+	BlockAll         bool    // true during an active "block_all" (internet bedtime) schedule
 	GravitySize      int     // domains stored in gravity, for display only
 	GlobalListIDs    []int64 // enabled global lists + global categories
-	HasScopedLists   bool    // true when at least one client-scoped category is enabled
+	HasScopedLists   bool    // true when at least one client-scoped category/group/schedule list is active
 	ExtraListIDs     []int64 // per-client: additional category list IDs for this client
 	Clients          map[string]*Rules
 }
@@ -186,6 +187,7 @@ func (m *Matcher) AddBlock(names ...string) {
 				Allow:          old.Allow,
 				BlockRe:        old.BlockRe,
 				AllowRe:        old.AllowRe,
+				BlockAll:       old.BlockAll,
 				GravitySize:    old.GravitySize,
 				GlobalListIDs:  old.GlobalListIDs,
 				HasScopedLists: old.HasScopedLists,
@@ -379,6 +381,11 @@ func (m *Matcher) decide(s *snapshot, cr *Rules, name, cid string) bool {
 	// 1. Allow rules win (global or this client's)
 	if allowed(g, name, sufs) || (cr != nil && allowed(cr, name, sufs)) {
 		return false
+	}
+
+	// 1b. Active "block_all" (internet bedtime) schedule blocks all non-allowed queries.
+	if g.BlockAll || (cr != nil && cr.BlockAll) {
+		return true
 	}
 
 	// 2. Match sub domains until top domain match:

@@ -64,6 +64,29 @@ CREATE TABLE IF NOT EXISTS sso_sessions(
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_sso_sessions_exp ON sso_sessions(expires_at);
+CREATE TABLE IF NOT EXISTS client_groups(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  color TEXT NOT NULL DEFAULT 'periwinkle',
+  description TEXT NOT NULL DEFAULT '',
+  clients_json TEXT NOT NULL DEFAULT '[]',
+  categories_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS schedules(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  days_json TEXT NOT NULL DEFAULT '[]',
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT '',
+  global INTEGER NOT NULL DEFAULT 0,
+  group_ids_json TEXT NOT NULL DEFAULT '[]',
+  client_ids_json TEXT NOT NULL DEFAULT '[]',
+  action TEXT NOT NULL DEFAULT 'block_categories',
+  categories_json TEXT NOT NULL DEFAULT '[]',
+  domains_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL DEFAULT 0);
 `
 
 func migrate(db *sql.DB) error {

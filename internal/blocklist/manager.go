@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,11 +34,30 @@ type Manager struct {
 	Client     *http.Client
 	Dir        string // cache dir for downloaded list files
 	Catalog    *Catalog
-	CatalogURL string // optional remote catalog.json URL
-	OnRefresh  func() // optional callback invoked after Matcher.Swap (e.g. cache.Flush)
+	CatalogURL string           // optional remote catalog.json URL
+	OnRefresh  func()           // optional callback invoked after Matcher.Swap (e.g. cache.Flush)
+	Now        func() time.Time // optional clock override for deterministic schedule tests
 
-	mu    sync.Mutex
-	catMu sync.RWMutex
+	mu           sync.Mutex
+	catMu        sync.RWMutex
+	lastSchedSig string
+}
+
+func (m *Manager) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func activeScheduleSig(schedules []store.Schedule) string {
+	var ids []string
+	for _, sc := range schedules {
+		if sc.ActiveNow {
+			ids = append(ids, sc.ID)
+		}
+	}
+	return strings.Join(ids, ",")
 }
 
 // GetCatalog returns the active category catalog (defaulting to the embedded catalog).
@@ -97,7 +118,47 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	now := m.now()
+	groups, err := m.Store.ClientGroups()
+	if err != nil {
+		groups = nil
+	}
+	schedules, err := m.Store.SchedulesAt(now)
+	if err != nil {
+		schedules = nil
+	}
+
+	// Categories referenced by any Client Group or enabled Schedule must have
+	// their feed rows present and loaded in Gravity even if category_scopes is off.
+	policyCats := map[string]bool{}
+	for _, g := range groups {
+		for _, catID := range g.Categories {
+			policyCats[catID] = true
+		}
+	}
+	for _, sc := range schedules {
+		if sc.Enabled && sc.Action == "block_categories" {
+			for _, catID := range sc.Categories {
+				policyCats[catID] = true
+			}
+		}
+	}
+	if len(policyCats) > 0 {
+		cat := m.GetCatalog()
+		for _, def := range cat.Categories {
+			if policyCats[def.ID] {
+				if err := m.Store.EnsurePolicyCategoryFeeds(def.ID, def.FeedURLs()); err != nil {
+					log.Printf("ensure policy category %s feeds: %v", def.ID, err)
+				}
+			}
+		}
+	}
+
 	lists, err := m.Store.Lists()
+	if err != nil {
+		return err
+	}
+	catStates, err := m.Store.CategoryStates()
 	if err != nil {
 		return err
 	}
@@ -109,8 +170,13 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 	for _, l := range lists {
 		known[l.ID] = true
 		_, have := loaded[l.ID]
+		needLoaded := l.Enabled
+		if l.Category != "" {
+			st := catStates[l.Category]
+			needLoaded = (st != nil && st.Enabled) || policyCats[l.Category]
+		}
 		switch {
-		case !l.Enabled:
+		case !needLoaded:
 			if have {
 				if err := m.Gravity.Remove(l.ID); err != nil {
 					log.Printf("gravity remove %d: %v", l.ID, err)
@@ -157,42 +223,163 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	catStates, err := m.Store.CategoryStates()
-	if err != nil {
-		return err
-	}
 
 	r := Rules{Block: map[string]struct{}{}, Allow: map[string]struct{}{}, Clients: map[string]*Rules{}}
 	for _, n := range loaded {
 		r.GravitySize += n
 	}
 
+	ensureClientRules := func(cid string) *Rules {
+		cr := r.Clients[cid]
+		if cr == nil {
+			cr = &Rules{Block: map[string]struct{}{}, Allow: map[string]struct{}{}}
+			r.Clients[cid] = cr
+		}
+		return cr
+	}
+	addExtraList := func(cr *Rules, listID int64) {
+		if !slices.Contains(cr.ExtraListIDs, listID) {
+			cr.ExtraListIDs = append(cr.ExtraListIDs, listID)
+		}
+	}
+	addGlobalList := func(listID int64) {
+		if !slices.Contains(r.GlobalListIDs, listID) {
+			r.GlobalListIDs = append(r.GlobalListIDs, listID)
+		}
+	}
+
+	// Build group lookup and category -> loaded list IDs index.
+	groupByID := make(map[string]store.ClientGroup, len(groups))
+	for _, g := range groups {
+		groupByID[g.ID] = g
+	}
+	catListIDs := make(map[string][]int64)
+
 	// Partition loaded lists into global lists vs. client-scoped category lists.
 	for _, l := range lists {
-		if !l.Enabled {
-			continue
-		}
 		if _, ok := loaded[l.ID]; !ok {
 			continue
 		}
 		if l.Category == "" {
-			r.GlobalListIDs = append(r.GlobalListIDs, l.ID)
+			if l.Enabled {
+				addGlobalList(l.ID)
+			}
 			continue
 		}
+		catListIDs[l.Category] = append(catListIDs[l.Category], l.ID)
 		st := catStates[l.Category]
-		if st == nil || st.Global {
-			r.GlobalListIDs = append(r.GlobalListIDs, l.ID)
+		if st == nil || !st.Enabled {
+			// Category is loaded solely for Groups or Schedules (scoped below).
+			r.HasScopedLists = true
+			continue
+		}
+		if st.Global {
+			addGlobalList(l.ID)
 			continue
 		}
 		// Client-scoped category: attach this list ID only to its assigned clients.
 		r.HasScopedLists = true
 		for _, cid := range st.Clients {
-			cr := r.Clients[cid]
-			if cr == nil {
-				cr = &Rules{Block: map[string]struct{}{}, Allow: map[string]struct{}{}}
-				r.Clients[cid] = cr
+			addExtraList(ensureClientRules(cid), l.ID)
+		}
+	}
+
+	// Apply Client Group always-on categories to member clients.
+	for _, g := range groups {
+		if len(g.Clients) == 0 || len(g.Categories) == 0 {
+			continue
+		}
+		for _, catID := range g.Categories {
+			ids := catListIDs[catID]
+			if len(ids) == 0 {
+				continue
 			}
-			cr.ExtraListIDs = append(cr.ExtraListIDs, l.ID)
+			r.HasScopedLists = true
+			for _, cid := range g.Clients {
+				cr := ensureClientRules(cid)
+				for _, lid := range ids {
+					addExtraList(cr, lid)
+				}
+			}
+		}
+	}
+
+	// Apply currently active Time-Based Schedules.
+	activeSchedCount := 0
+	for _, sc := range schedules {
+		if !sc.ActiveNow {
+			continue
+		}
+		activeSchedCount++
+		var targetClients []string
+		if !sc.Global {
+			seen := map[string]bool{}
+			for _, cid := range sc.ClientIDs {
+				if cid != "" && !seen[cid] {
+					seen[cid] = true
+					targetClients = append(targetClients, cid)
+				}
+			}
+			for _, gid := range sc.GroupIDs {
+				if g, ok := groupByID[gid]; ok {
+					for _, cid := range g.Clients {
+						if cid != "" && !seen[cid] {
+							seen[cid] = true
+							targetClients = append(targetClients, cid)
+						}
+					}
+				}
+			}
+			if len(targetClients) == 0 {
+				continue
+			}
+		}
+
+		switch sc.Action {
+		case "block_all":
+			if sc.Global {
+				r.BlockAll = true
+			} else {
+				for _, cid := range targetClients {
+					ensureClientRules(cid).BlockAll = true
+				}
+			}
+		case "block_categories":
+			for _, catID := range sc.Categories {
+				ids := catListIDs[catID]
+				if len(ids) == 0 {
+					continue
+				}
+				if sc.Global {
+					for _, lid := range ids {
+						addGlobalList(lid)
+					}
+				} else {
+					r.HasScopedLists = true
+					for _, cid := range targetClients {
+						cr := ensureClientRules(cid)
+						for _, lid := range ids {
+							addExtraList(cr, lid)
+						}
+					}
+				}
+			}
+		}
+
+		// Apply scheduled domain patterns (for block_domains or extra domains on block_categories).
+		for _, rawDom := range sc.Domains {
+			norm, typ, re, err := ParseRule(rawDom)
+			if err != nil {
+				log.Printf("skipping invalid schedule domain %q: %v", rawDom, err)
+				continue
+			}
+			if sc.Global {
+				addRule(&r, "deny", norm, typ, re)
+			} else {
+				for _, cid := range targetClients {
+					addRule(ensureClientRules(cid), "deny", norm, typ, re)
+				}
+			}
 		}
 	}
 
@@ -207,25 +394,43 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 			continue
 		}
 		for _, cid := range ru.Clients {
-			cr := r.Clients[cid]
-			if cr == nil {
-				cr = &Rules{Block: map[string]struct{}{}, Allow: map[string]struct{}{}}
-				r.Clients[cid] = cr
-			}
-			addRule(cr, ru.Kind, norm, typ, re)
+			addRule(ensureClientRules(cid), ru.Kind, norm, typ, re)
 		}
 	}
 	m.SyncClients()
 	m.Matcher.Swap(r)
+	m.lastSchedSig = activeScheduleSig(schedules)
 	if m.OnRefresh != nil {
 		m.OnRefresh()
 	}
-	log.Printf("rules ready: %d gravity domains, %d global exact deny, %d global allow, %d+%d global patterns, %d clients with own rules/categories",
-		r.GravitySize, len(r.Block), len(r.Allow), len(r.BlockRe), len(r.AllowRe), len(r.Clients))
+	log.Printf("rules ready: %d gravity domains, %d global exact deny, %d global allow, %d+%d global patterns, %d clients with own rules/categories, %d active schedules",
+		r.GravitySize, len(r.Block), len(r.Allow), len(r.BlockRe), len(r.AllowRe), len(r.Clients), activeSchedCount)
 	return nil
 }
 
+// TickSchedules checks whether the set of currently active time-based schedules
+// has changed since the last refresh, and reloads rules + flushes DNS cache when so.
+func (m *Manager) TickSchedules(ctx context.Context) bool {
+	schedules, err := m.Store.SchedulesAt(m.now())
+	if err != nil {
+		return false
+	}
+	sig := activeScheduleSig(schedules)
+	m.mu.Lock()
+	changed := sig != m.lastSchedSig
+	m.mu.Unlock()
+	if !changed {
+		return false
+	}
+	if err := m.Refresh(ctx, false); err != nil {
+		log.Printf("schedule transition refresh: %v", err)
+		return false
+	}
+	return true
+}
+
 // Run starts fast from gravity as it is, refreshes stale lists, then every `every`.
+// Also watches time-based schedules so bedtime/focus windows activate promptly.
 func (m *Manager) Run(ctx context.Context, every time.Duration) {
 	if every <= 0 {
 		every = 24 * time.Hour
@@ -237,11 +442,15 @@ func (m *Manager) Run(ctx context.Context, every time.Duration) {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	schedTick := time.NewTicker(20 * time.Second)
+	defer schedTick.Stop()
 	for {
 		select {
 		case <-t.C:
 			m.SyncCatalog(ctx)
 			_ = m.Refresh(ctx, true)
+		case <-schedTick.C:
+			m.TickSchedules(ctx)
 		case <-ctx.Done():
 			return
 		}

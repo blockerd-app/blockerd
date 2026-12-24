@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, Category, CategoryUpdate, Client, Rule } from '../api'
+import { api, Category, CategoryUpdate, Client, ClientGroup, Rule } from '../api'
 import { useToast } from '../components/Toast'
 import Modal from '../components/Modal'
 import Pagination, { useClientPagination } from '../components/Pagination'
+import ClientGroupsPanel from '../components/ClientGroupsPanel'
 import {
   Laptop,
   Trash2,
@@ -20,6 +21,7 @@ import {
   Key,
   Wifi,
   WifiOff,
+  Users,
 } from 'lucide-react'
 
 type StatusFilter = 'all' | 'online' | 'offline' | 'paused'
@@ -659,6 +661,7 @@ function Row({
   c,
   categoryCount,
   ruleCount,
+  memberGroups,
   readOnly,
   patch,
   del,
@@ -668,6 +671,7 @@ function Row({
   c: Client
   categoryCount: number
   ruleCount: number
+  memberGroups: ClientGroup[]
   readOnly: boolean
   patch: (b: Parameters<typeof api.patchClient>[1]) => void
   del: () => void
@@ -696,8 +700,7 @@ function Row({
           <strong>{c.name}</strong>
         ) : (
           <input
-            className="form-input"
-            style={{ maxWidth: 210 }}
+            className="form-input client-name-input"
             value={name}
             aria-label={`Name for ${c.name}`}
             onChange={(e) => setName(e.target.value)}
@@ -739,16 +742,28 @@ function Row({
         </div>
       </td>
       <td>
-        <button
-          type="button"
-          className="client-policy-summary"
-          onClick={onManage}
-          title="Click to manage categories and rules for this client"
-        >
-          <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
-          <span className="sep">·</span>
-          <span>{ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}</span>
-        </button>
+        <div className="client-policy-cell">
+          <button
+            type="button"
+            className="client-policy-summary"
+            onClick={onManage}
+            title="Click to manage categories and rules for this client"
+          >
+            <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
+            <span className="sep">·</span>
+            <span>{ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}</span>
+          </button>
+          {memberGroups.length > 0 && (
+            <div className="grp-chips" style={{ marginTop: 4 }}>
+              {memberGroups.map((g) => (
+                <span key={g.id} className="grp-badge-pill">
+                  <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
+                  <span>{g.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </td>
       <td
         className="cell-time"
@@ -800,7 +815,9 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
     refetchInterval: 5000,
   })
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules, refetchInterval: 5000 })
+  const groupsQ = useQuery({ queryKey: ['groups'], queryFn: api.groups, refetchInterval: 10000 })
 
+  const [view, setView] = useState<'devices' | 'groups'>('devices')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
   const [managedId, setManagedId] = useState<string | null>(null)
@@ -885,6 +902,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   const allClients = clients.data ?? []
   const allCats = categories.data ?? []
   const allRules = rules.data ?? []
+  const allGroups = groupsQ.data ?? []
 
   const counts = useMemo(() => {
     let online = 0
@@ -921,24 +939,52 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       <div className="panel-header">
         <div className="panel-title-group">
           <div className="panel-icon-badge">
-            <Laptop size={18} />
+            {view === 'groups' ? <Users size={18} /> : <Laptop size={18} />}
           </div>
           <div>
-            <h2>Client Devices</h2>
+            <h2>{view === 'groups' ? 'Client Groups' : 'Client Devices'}</h2>
             <p className="panel-subtitle">
-              Manage connected and offline devices, per-client content categories, and custom rules
+              {view === 'groups'
+                ? 'Organize devices into policy groups for shared categories and schedules'
+                : 'Manage connected and offline devices, groups, categories, and custom rules'}
             </p>
           </div>
         </div>
-        {!readOnly && (
-          <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
-            <Plus size={14} />
-            <span>Add Client</span>
-          </button>
-        )}
+        <div className="clients-header-actions">
+          <div className="segmented-control" role="tablist" aria-label="Clients view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'devices'}
+              className={`segment-btn ${view === 'devices' ? 'active' : ''}`}
+              onClick={() => setView('devices')}
+            >
+              Devices ({allClients.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'groups'}
+              className={`segment-btn ${view === 'groups' ? 'active' : ''}`}
+              onClick={() => setView('groups')}
+            >
+              Groups ({allGroups.length})
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Connected / Offline filter pills + Search */}
+      <div key={view} className="view-fade">
+      {view === 'groups' ? (
+        <ClientGroupsPanel
+          groups={allGroups}
+          clients={allClients}
+          categories={allCats}
+          readOnly={readOnly}
+        />
+      ) : (
+        <>
+      {/* Connected / Offline filter pills + Search + Add Client */}
       <div className="client-toolbar">
         <div className="client-filter-pills" role="group" aria-label="Filter clients by status">
           <button
@@ -987,29 +1033,37 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             </button>
           )}
         </div>
-        <div className="category-search-wrap" style={{ maxWidth: 280 }}>
-          <Search size={14} className="category-search-icon" />
-          <input
-            type="text"
-            className="form-input category-search-input"
-            placeholder="Search by name or IP…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              pager.resetPage()
-            }}
-          />
-          {search && (
-            <button
-              type="button"
-              className="clear-search-btn"
-              aria-label="Clear search"
-              onClick={() => {
-                setSearch('')
+        <div className="clients-header-actions">
+          <div className="category-search-wrap" style={{ maxWidth: 260 }}>
+            <Search size={14} className="category-search-icon" />
+            <input
+              type="text"
+              className="form-input category-search-input"
+              placeholder="Search by name or IP…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
                 pager.resetPage()
               }}
-            >
-              ×
+            />
+            {search && (
+              <button
+                type="button"
+                className="clear-search-btn"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearch('')
+                  pager.resetPage()
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+          {!readOnly && (
+            <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+              <Plus size={14} />
+              <span>Add Client</span>
             </button>
           )}
         </div>
@@ -1019,7 +1073,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
         <div className="panel" style={{ background: 'var(--panel-card)', marginBottom: 20 }}>
           <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Devices Waiting for Approval</h3>
           <div className="table-responsive">
-            <table className="modern-table">
+            <table className="modern-table clients-table">
               <tbody>
                 {pending.data.map((p) => (
                   <tr key={p.id}>
@@ -1067,7 +1121,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       ) : (
         <>
           <div className="table-responsive">
-            <table className="modern-table">
+            <table className="modern-table clients-table">
               <thead>
                 <tr>
                   <th>Status</th>
@@ -1086,12 +1140,14 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
                   const ruleCount = allRules.filter(
                     (r) => !r.global && r.clients.includes(c.id),
                   ).length
+                  const memberGroups = allGroups.filter((g) => g.clients.includes(c.id))
                   return (
                     <Row
                       key={c.id + c.name}
                       c={c}
                       categoryCount={catCount}
                       ruleCount={ruleCount}
+                      memberGroups={memberGroups}
                       readOnly={readOnly}
                       patch={(b) => patch.mutate({ id: c.id, b })}
                       del={() => del.mutate(c.id)}
@@ -1112,6 +1168,9 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
           />
         </>
       )}
+        </>
+      )}
+      </div>
 
       {/* Manage Client Modal (Categories, Rules, Protection & Access) */}
       <ClientManageModal

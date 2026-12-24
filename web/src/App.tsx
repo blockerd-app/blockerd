@@ -8,9 +8,11 @@ import Categories from './pages/Categories'
 import Lists from './pages/Lists'
 import Clients from './pages/Clients'
 import Rules from './pages/Rules'
+import Schedules from './pages/Schedules'
 import DomainDebugger from './pages/DomainDebugger'
 import Upstreams from './pages/Upstreams'
 import LocalDNS from './pages/LocalDNS'
+import CachePanel from './pages/CachePanel'
 import MyRules from './pages/MyRules'
 import Modal from './components/Modal'
 import Transfer from './pages/Transfer'
@@ -45,6 +47,7 @@ import {
   ChevronDown,
   Check,
   Globe,
+  Database,
   SearchCode,
 } from 'lucide-react'
 
@@ -71,12 +74,14 @@ const FILTERING_SUBTABS = [
   { id: 'Categories', label: 'Categories', desc: 'One-click content feeds', icon: Layers },
   { id: 'Blocklists', label: 'Blocklists', desc: 'Host list subscriptions', icon: ShieldAlert },
   { id: 'Allow & deny', label: 'Allow & Deny', desc: 'Custom domain rules', icon: SlidersHorizontal },
+  { id: 'Schedules', label: 'Schedules', desc: 'Bedtime & focus profiles', icon: Clock },
   { id: 'Domain debugger', label: 'Domain Debugger', desc: 'Trace why a domain is blocked', icon: SearchCode },
 ] as const
 
 const SETTINGS_SUBTABS = [
   { id: 'Upstream DNS', label: 'Upstream DNS', desc: 'Resolvers & DoH order', icon: Server },
   { id: 'Local DNS', label: 'Local DNS', desc: 'Custom host records & LAN', icon: Globe },
+  { id: 'DNS cache', label: 'DNS Cache', desc: 'Inspect & purge cached records', icon: Database },
   { id: 'SSO & Access', label: 'SSO & Access', desc: 'OIDC, SAML & roles', icon: KeyRound },
   { id: 'Backup & restore', label: 'Backup & Restore', desc: 'Export & import config', icon: CloudSync },
 ] as const
@@ -678,45 +683,51 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="main-content">
-        {tab === 'Overview' && <Dashboard onNavigate={handleNavigate} />}
-        {(tab === 'Query log' || tab === 'My queries') && (
-          <QueryLog
-            initialSearch={queryLogSearch}
-            initialClient={queryLogClient}
-            license={lic.data}
-            proAvailable={proAvailable}
-            readOnly={readOnly}
-            onOpenUpgrade={() => setShowLicenseModal(true)}
-          />
-        )}
-        {tab === 'Threat Intel' && proAvailable && proExt.ThreatIntel && (
-          <proExt.ThreatIntel
-            license={lic.data}
-            admin={admin}
-            onOpenLicenseModal={() => setShowLicenseModal(true)}
-          />
-        )}
-        {tab === 'Clients' && !standalone && <Clients readOnly={readOnly} />}
+        <div key={`${tab}:${filteringSub}:${activeSettingsSub}`} className="view-fade">
+          {tab === 'Overview' && <Dashboard onNavigate={handleNavigate} />}
+          {(tab === 'Query log' || tab === 'My queries') && (
+            <QueryLog
+              initialSearch={queryLogSearch}
+              initialClient={queryLogClient}
+              license={lic.data}
+              proAvailable={proAvailable}
+              readOnly={readOnly}
+              onOpenUpgrade={() => setShowLicenseModal(true)}
+            />
+          )}
+          {tab === 'Threat Intel' && proAvailable && proExt.ThreatIntel && (
+            <proExt.ThreatIntel
+              license={lic.data}
+              admin={admin}
+              onOpenLicenseModal={() => setShowLicenseModal(true)}
+            />
+          )}
+          {tab === 'Clients' && !standalone && <Clients readOnly={readOnly} />}
 
-        {tab === 'Filtering' && filteringSub === 'Categories' && (
-          <Categories standalone={standalone} readOnly={readOnly} />
-        )}
-        {tab === 'Filtering' && filteringSub === 'Blocklists' && <Lists readOnly={readOnly} />}
-        {tab === 'Filtering' && filteringSub === 'Allow & deny' && (
-          <Rules standalone={standalone} readOnly={readOnly} />
-        )}
-        {tab === 'Filtering' && filteringSub === 'Domain debugger' && (
-          <DomainDebugger standalone={standalone} readOnly={readOnly} admin={admin} />
-        )}
+          {tab === 'Filtering' && filteringSub === 'Categories' && (
+            <Categories standalone={standalone} readOnly={readOnly} />
+          )}
+          {tab === 'Filtering' && filteringSub === 'Blocklists' && <Lists readOnly={readOnly} />}
+          {tab === 'Filtering' && filteringSub === 'Allow & deny' && (
+            <Rules standalone={standalone} readOnly={readOnly} />
+          )}
+          {tab === 'Filtering' && filteringSub === 'Schedules' && (
+            <Schedules standalone={standalone} readOnly={readOnly} />
+          )}
+          {tab === 'Filtering' && filteringSub === 'Domain debugger' && (
+            <DomainDebugger standalone={standalone} readOnly={readOnly} admin={admin} />
+          )}
 
-        {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && <Upstreams />}
-        {tab === 'Settings' && activeSettingsSub === 'Local DNS' && <LocalDNS readOnly={readOnly} />}
-        {tab === 'Settings' && activeSettingsSub === 'SSO & Access' && proAvailable && proExt.SSO && admin && !standalone && (
-          <proExt.SSO license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />
-        )}
-        {tab === 'Settings' && activeSettingsSub === 'Backup & restore' && admin && <Transfer />}
+          {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && <Upstreams />}
+          {tab === 'Settings' && activeSettingsSub === 'Local DNS' && <LocalDNS readOnly={readOnly} />}
+          {tab === 'Settings' && activeSettingsSub === 'DNS cache' && <CachePanel readOnly={readOnly} />}
+          {tab === 'Settings' && activeSettingsSub === 'SSO & Access' && proAvailable && proExt.SSO && admin && !standalone && (
+            <proExt.SSO license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />
+          )}
+          {tab === 'Settings' && activeSettingsSub === 'Backup & restore' && admin && <Transfer />}
 
-        {tab === 'My rules' && <MyRules />}
+          {tab === 'My rules' && <MyRules />}
+        </div>
       </main>
 
       {/* License Modal */}

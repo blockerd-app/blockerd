@@ -65,6 +65,40 @@ export type Client = {
   enrolled: boolean;
   revoked: boolean;
 };
+export type GroupColor = "periwinkle" | "sage" | "rose" | "amber" | "slate";
+export type ClientGroup = {
+  id: string;
+  name: string;
+  color: GroupColor;
+  description: string;
+  clients: string[];
+  categories: string[];
+  created_at: number;
+};
+export type ScheduleAction = "block_categories" | "block_domains" | "block_all";
+export type Schedule = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  days: number[];
+  start_time: string;
+  end_time: string;
+  timezone: string;
+  global: boolean;
+  group_ids: string[];
+  client_ids: string[];
+  action: ScheduleAction;
+  categories: string[];
+  domains: string[];
+  created_at: number;
+  active_now: boolean;
+};
+export type SchedulesListResp = {
+  schedules: Schedule[];
+  server_time: string;
+  server_tz: string;
+  server_weekday: number;
+};
 export type SSOUser = {
   email: string;
   name: string;
@@ -241,6 +275,37 @@ export type DebugDomainResult = {
   suffixes_checked: string[];
   steps: DebugStep[];
   resolution?: DebugProbeResult;
+};
+
+export type CacheEntry = {
+  domain: string;
+  qtype: string;
+  rcode: string;
+  answers?: string[];
+  hits: number;
+  ttl_sec: number;
+  orig_ttl: number;
+  state: "fresh" | "prefetch" | "stale" | string;
+};
+export type CacheStats = {
+  entries: number;
+  capacity: number;
+  hits: number;
+  misses: number;
+  fresh: number;
+  prefetch: number;
+  stale: number;
+  positive: number;
+  negative: number;
+  by_type: Record<string, number>;
+};
+export type CacheSnapshot = {
+  entries: number;
+  stats: CacheStats;
+  rows: CacheEntry[];
+  total: number;
+  page: number;
+  limit: number;
 };
 
 export type Pending = { id: string; name: string; ip: string; at: number };
@@ -440,7 +505,16 @@ export const api = {
   },
   importDoc: (text: string, dryRun: boolean) =>
     req<ImportResult>(`/api/import${dryRun ? "?dry_run=1" : ""}`, { method: "POST", body: text }),
-  cacheInfo: () => req<{ entries: number }>("/api/cache"),
+  cacheInfo: (p: { search?: string; type?: string; sort?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (p.search) qs.set("search", p.search);
+    if (p.type && p.type !== "ALL") qs.set("type", p.type);
+    if (p.sort) qs.set("sort", p.sort);
+    if (p.page) qs.set("page", String(p.page));
+    if (p.limit) qs.set("limit", String(p.limit));
+    const q = qs.toString();
+    return req<CacheSnapshot>(`/api/cache${q ? `?${q}` : ""}`);
+  },
   flushCache: () => req<{ removed: number }>("/api/cache/flush", send("POST")),
   clearHost: (domain: string, o: { type?: string; subdomains?: boolean } = {}) =>
     req<{ removed: number }>(
@@ -486,6 +560,19 @@ export const api = {
   setClientBlocking: (id: string, enabled: boolean, seconds = 0) =>
     req<BlockingState>(`/api/clients/${id}/blocking`, send("PUT", { enabled, seconds })),
   deleteClient: (id: string) => req<void>(`/api/clients/${id}`, send("DELETE")),
+  groups: () => req<ClientGroup[]>("/api/groups"),
+  createGroup: (g: Omit<ClientGroup, "id" | "created_at">) =>
+    req<ClientGroup>("/api/groups", send("POST", g)),
+  updateGroup: (id: string, g: Omit<ClientGroup, "id" | "created_at">) =>
+    req<ClientGroup>(`/api/groups/${encodeURIComponent(id)}`, send("PUT", g)),
+  deleteGroup: (id: string) => req<void>(`/api/groups/${encodeURIComponent(id)}`, send("DELETE")),
+  schedules: () => req<SchedulesListResp>("/api/schedules"),
+  createSchedule: (s: Omit<Schedule, "id" | "created_at" | "active_now">) =>
+    req<Schedule>("/api/schedules", send("POST", s)),
+  updateSchedule: (id: string, s: Omit<Schedule, "id" | "created_at" | "active_now">) =>
+    req<Schedule>(`/api/schedules/${encodeURIComponent(id)}`, send("PUT", s)),
+  deleteSchedule: (id: string) =>
+    req<void>(`/api/schedules/${encodeURIComponent(id)}`, send("DELETE")),
   license: () => req<LicenseStatus>("/api/license"),
   redeemLicense: (key: string) => req<LicenseStatus>("/api/license/redeem", send("POST", { key })),
   removeLicense: () => req<LicenseStatus>("/api/license", send("DELETE")),

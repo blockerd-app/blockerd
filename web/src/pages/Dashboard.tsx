@@ -10,7 +10,6 @@ import {
   YAxis,
 } from 'recharts'
 import { api, ClientStat } from '../api'
-import CachePanel from './CachePanel'
 import { useToast } from '../components/Toast'
 import {
   Activity,
@@ -668,9 +667,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
         </section>
       </div>
-
-      {/* DNS Cache Panel */}
-      <CachePanel />
     </div>
   )
 }

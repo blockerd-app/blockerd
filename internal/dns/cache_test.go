@@ -15,6 +15,14 @@ func positive(ttl uint32) *mdns.Msg {
 	return m
 }
 
+func negative(ttl uint32) *mdns.Msg {
+	m := new(mdns.Msg)
+	m.SetQuestion("missing.example.", mdns.TypeA)
+	m.Rcode = mdns.RcodeNameError
+	m.Ns = []mdns.RR{&mdns.SOA{Hdr: mdns.RR_Header{Name: "example.", Rrtype: mdns.TypeSOA, Class: mdns.ClassINET, Ttl: ttl}, Minttl: ttl}}
+	return m
+}
+
 func setExp(c *Cache, key string, d time.Duration) {
 	s := c.shard(key)
 	s.mu.Lock()
@@ -88,5 +96,52 @@ func TestCacheDeleteByHost(t *testing.T) {
 	}
 	if c := fill(); c.Delete("nothing.example", 0, true) != 0 || c.Len() != 5 {
 		t.Error("unknown host must remove nothing")
+	}
+}
+
+func TestCacheSnapshotHitsAndSorting(t *testing.T) {
+	c := NewCache(100)
+	c.Put("alpha.example|1|1", positive(300))
+	c.Put("beta.example|1|1", positive(60))
+	c.Put("gamma.example|28|1", positive(120))
+	c.Put("missing.example|1|1", negative(120))
+
+	// Generate hits: beta gets 4 hits, alpha gets 2 hits, missing gets 1 miss + 1 hit.
+	for range 4 {
+		c.Get("beta.example|1|1")
+	}
+	for range 2 {
+		c.Get("alpha.example|1|1")
+	}
+	c.Get("missing.example|1|1")
+	c.Get("not-cached.example|1|1") // miss
+
+	// Refreshing beta via Put must preserve its accumulated hit count.
+	c.Put("beta.example|1|1", positive(90))
+
+	stats, rows, total := c.Snapshot("", "", "hits", 1, 10)
+	if stats.Entries != 4 || total != 4 {
+		t.Fatalf("entries=%d total=%d, want 4/4", stats.Entries, total)
+	}
+	if stats.Hits != 7 || stats.Misses != 1 {
+		t.Fatalf("hits=%d misses=%d, want 7/1", stats.Hits, stats.Misses)
+	}
+	if stats.Positive != 3 || stats.Negative != 1 {
+		t.Fatalf("positive=%d negative=%d, want 3/1", stats.Positive, stats.Negative)
+	}
+	if len(rows) != 4 || rows[0].Domain != "beta.example" || rows[0].Hits != 4 {
+		t.Fatalf("top cache-hit row = %+v, want beta.example with 4 hits", rows[0])
+	}
+
+	// Filter by NXDOMAIN
+	_, nxRows, nxTotal := c.Snapshot("", "NXDOMAIN", "hits", 1, 10)
+	if nxTotal != 1 || len(nxRows) != 1 || nxRows[0].Domain != "missing.example" {
+		t.Fatalf("NXDOMAIN filter got total=%d rows=%+v", nxTotal, nxRows)
+	}
+
+	// Sort by ttl_asc
+	_, ascRows, _ := c.Snapshot("", "A", "ttl_asc", 1, 10)
+	if len(ascRows) < 2 || ascRows[0].Domain != "beta.example" {
+		t.Fatalf("ttl_asc first A row = %+v, want beta.example", ascRows[0])
 	}
 }

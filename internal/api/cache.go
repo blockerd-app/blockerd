@@ -9,9 +9,27 @@ import (
 	mdns "github.com/miekg/dns"
 )
 
-// GET /api/cache -> {"entries": N}
+// GET /api/cache?search=&type=&sort=hits|ttl_asc|ttl_desc|domain&page=1&limit=25
+// Returns backwards-compatible {"entries": N} plus aggregate stats and paginated live records.
 func (s *Server) cacheInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"entries": s.Cache.Len()})
+	q := r.URL.Query()
+	page := intParam(r, "page", 1)
+	limit := min(intParam(r, "limit", 25), 100)
+	stats, rows, total := s.Cache.Snapshot(
+		q.Get("search"),
+		q.Get("type"),
+		q.Get("sort"),
+		page,
+		limit,
+	)
+	writeJSON(w, map[string]any{
+		"entries": stats.Entries,
+		"stats":   stats,
+		"rows":    rows,
+		"total":   total,
+		"page":    page,
+		"limit":   limit,
+	})
 }
 
 // POST /api/cache/flush clears every cached DNS answer and every remembered block/allow verdict.

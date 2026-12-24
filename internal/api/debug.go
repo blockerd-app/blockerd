@@ -332,7 +332,22 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// 4 & 5. Custom Allow & Deny Rules.
+	// 4 & 5. Custom Allow & Deny Rules, plus Client Groups & Active Schedules.
+	now := time.Now()
+	if s.Mgr != nil && s.Mgr.Now != nil {
+		now = s.Mgr.Now()
+	}
+	groups, _ := s.Store.ClientGroups()
+	schedules, _ := s.Store.SchedulesAt(now)
+
+	// Determine which Client Groups include clientID.
+	clientGroupIDs := map[string]string{} // groupID -> groupName
+	for _, g := range groups {
+		if clientID != "" && slices.Contains(g.Clients, clientID) {
+			clientGroupIDs[g.ID] = g.Name
+		}
+	}
+
 	var allowMatches []debugRuleMatch
 	var denyMatches []debugRuleMatch
 	if rules, err := s.Store.Rules(); err == nil {
@@ -370,7 +385,7 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 
 	if len(allowMatches) > 0 {
 		first := allowMatches[0]
-		detail := fmt.Sprintf("Matched %s allow rule %q (%s) — overrides all deny rules, categories, and blocklists",
+		detail := fmt.Sprintf("Matched %s allow rule %q (%s) — overrides all deny rules, schedules, categories, and blocklists",
 			strings.ToLower(first.Type), first.Pattern, first.Scope)
 		resp.Steps = append(resp.Steps, debugStep{
 			Stage:       "allow_rules",
@@ -387,6 +402,79 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 			Label:  "Custom Allow Rules",
 			Status: "pass",
 			Detail: "No custom allow rule matched",
+		})
+	}
+
+	// 4b. Active Time-Based Schedules (block_all & block_domains).
+	scheduleApplies := func(sc store.Schedule) (bool, string) {
+		if sc.Global {
+			return true, "All devices"
+		}
+		if clientID != "" && slices.Contains(sc.ClientIDs, clientID) {
+			return true, "Client: " + clientName
+		}
+		for _, gid := range sc.GroupIDs {
+			if gName, ok := clientGroupIDs[gid]; ok {
+				return true, "Group: " + gName
+			}
+		}
+		return false, ""
+	}
+	var activeSchedMatches []debugRuleMatch
+	var activeSchedCatScope = map[string]string{} // catID -> schedule label
+	for _, sc := range schedules {
+		if !sc.ActiveNow {
+			continue
+		}
+		ok, scope := scheduleApplies(sc)
+		if !ok {
+			continue
+		}
+		if sc.Action == "block_all" {
+			activeSchedMatches = append(activeSchedMatches, debugRuleMatch{
+				Pattern:   sc.Name + " (" + sc.StartTime + "–" + sc.EndTime + ")",
+				Type:      "Block All",
+				Scope:     scope,
+				MatchedOn: domain,
+			})
+		}
+		if sc.Action == "block_categories" {
+			for _, catID := range sc.Categories {
+				if _, exists := activeSchedCatScope[catID]; !exists {
+					activeSchedCatScope[catID] = fmt.Sprintf("Schedule: %s (%s)", sc.Name, scope)
+				}
+			}
+		}
+		for _, dom := range sc.Domains {
+			typLabel, matchedOn, matched := matchCustomRule(store.Rule{Domain: dom, Kind: "deny"}, domain, sufs)
+			if matched {
+				activeSchedMatches = append(activeSchedMatches, debugRuleMatch{
+					Pattern:   dom,
+					Type:      "Schedule · " + typLabel,
+					Scope:     sc.Name + " (" + scope + ")",
+					MatchedOn: matchedOn,
+				})
+			}
+		}
+	}
+	if len(activeSchedMatches) > 0 {
+		first := activeSchedMatches[0]
+		detail := fmt.Sprintf("Blocked by active schedule %s (%s)", first.Pattern, first.Scope)
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:       "schedules",
+			Label:       "Active Schedules",
+			Status:      "block",
+			Overridden:  decided,
+			Detail:      detail,
+			RuleMatches: activeSchedMatches,
+		})
+		setDecision("blocked", "schedule", detail)
+	} else {
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:  "schedules",
+			Label:  "Active Schedules",
+			Status: "pass",
+			Detail: "No active time-based schedule blocked this domain",
 		})
 	}
 
@@ -432,19 +520,33 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 
 			for _, gm := range gMatches {
 				l, ok := listByID[gm.ListID]
-				if !ok || !l.Enabled {
+				if !ok {
 					continue
 				}
 				if l.Category != "" {
 					st := catStates[l.Category]
-					applies := st == nil || st.Global || (clientID != "" && slices.Contains(st.Clients, clientID))
-					scope := "Global"
-					if st != nil && !st.Global {
-						if applies && clientName != "" {
-							scope = "Client: " + clientName
-						} else {
-							scope = "Scoped to other clients"
+					applies := false
+					scope := "Scoped to other clients"
+					if st != nil && st.Enabled && st.Global {
+						applies = true
+						scope = "Global"
+					} else if st != nil && st.Enabled && !st.Global && clientID != "" && slices.Contains(st.Clients, clientID) {
+						applies = true
+						scope = "Client: " + clientName
+					} else if schedLabel, ok := activeSchedCatScope[l.Category]; ok {
+						applies = true
+						scope = schedLabel
+					} else {
+						for _, g := range groups {
+							if _, inGroup := clientGroupIDs[g.ID]; inGroup && slices.Contains(g.Categories, l.Category) {
+								applies = true
+								scope = "Group: " + g.Name
+								break
+							}
 						}
+					}
+					if !applies && (st == nil || !st.Enabled) && len(groups) == 0 && len(schedules) == 0 {
+						continue
 					}
 					name := catNames[l.Category]
 					if name == "" {
@@ -461,7 +563,7 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 						Scope:         scope,
 						Applies:       applies,
 					})
-				} else {
+				} else if l.Enabled {
 					listMatches = append(listMatches, debugListMatch{
 						ListID:        l.ID,
 						URL:           l.URL,
@@ -632,7 +734,7 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		resp.Summary = "Allowed — no blocking rules, categories, or blocklist feeds matched"
 	} else if resp.DecidedBy == "allow_rule" {
 		// Enrich summary if the allow rule explicitly overrode blocking matches.
-		overriddenBlocks := len(denyMatches) + activeCatCount + len(listMatches)
+		overriddenBlocks := len(activeSchedMatches) + len(denyMatches) + activeCatCount + len(listMatches)
 		if overriddenBlocks > 0 {
 			resp.Summary = fmt.Sprintf("Allowed by custom allow rule %q (overrides %d blocking %s)",
 				allowMatches[0].Pattern, overriddenBlocks, pluralWord(overriddenBlocks, "match", "matches"))
