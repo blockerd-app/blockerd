@@ -271,6 +271,49 @@ export type LocalDNSConfig = {
   single_label: boolean;
   mdns: boolean;
 };
+export type EncryptedCertMode = "files" | "pem" | "autocert" | "selfsigned";
+export type EncryptedDNSConfig = {
+  hostname: string;
+  doh_enabled: boolean;
+  doh_addr: string;
+  doh_port: number;
+  doh_trust_xff: boolean;
+  dot_enabled: boolean;
+  dot_addr: string;
+  dot_port: number;
+  cert_mode: EncryptedCertMode;
+  cert_file: string;
+  key_file: string;
+  cert_pem?: string;
+  key_pem?: string;
+  autocert_domain: string;
+  autocert_cache_dir?: string;
+};
+export type EncryptedCertInfo = {
+  valid: boolean;
+  subject?: string;
+  issuer?: string;
+  dns_names?: string[];
+  ips?: string[];
+  not_after?: string;
+  days_left?: number;
+  self_signed?: boolean;
+  error?: string;
+};
+export type EncryptedDNSStatus = {
+  config: EncryptedDNSConfig;
+  has_key_pem: boolean;
+  doh_running: boolean;
+  dot_running: boolean;
+  doh_bound?: string;
+  dot_bound?: string;
+  doh_error?: string;
+  dot_error?: string;
+  doh_url?: string;
+  dot_host?: string;
+  cert: EncryptedCertInfo;
+  server_ips: string[];
+};
 export type DebugRuleMatch = {
   id: number;
   pattern: string;
@@ -635,6 +678,38 @@ export const api = {
   localDNSConfig: () => req<LocalDNSConfig>("/api/local-dns/config"),
   setLocalDNSConfig: (cfg: LocalDNSConfig) =>
     req<LocalDNSConfig>("/api/local-dns/config", send("PUT", cfg)),
+  encryptedDNS: () => req<EncryptedDNSStatus>("/api/encrypted-dns"),
+  setEncryptedDNS: (cfg: EncryptedDNSConfig) =>
+    req<EncryptedDNSStatus>("/api/encrypted-dns", send("PUT", cfg)),
+  generateSelfSignedCert: (hostname: string) =>
+    req<EncryptedCertInfo>("/api/encrypted-dns/generate-selfsigned", send("POST", { hostname })),
+  downloadMobileConfig: async (opts: {
+    protocol: "doh" | "dot";
+    hostname?: string;
+    doh_url?: string;
+    name?: string;
+    ssids?: string;
+    server_ips?: string;
+    include_cert?: boolean;
+  }) => {
+    const qs = new URLSearchParams();
+    qs.set("protocol", opts.protocol);
+    if (opts.hostname) qs.set("hostname", opts.hostname);
+    if (opts.doh_url) qs.set("doh_url", opts.doh_url);
+    if (opts.name) qs.set("name", opts.name);
+    if (opts.ssids) qs.set("ssids", opts.ssids);
+    if (opts.server_ips) qs.set("server_ips", opts.server_ips);
+    if (opts.include_cert) qs.set("include_cert", "1");
+    const t = token();
+    const r = await fetch(`/api/encrypted-dns/mobileconfig?${qs.toString()}`, {
+      headers: t ? { Authorization: `Bearer ${t}` } : {},
+    });
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
+    const filename =
+      /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ??
+      `blockerd-dns-${opts.protocol}.mobileconfig`;
+    return { blob: await r.blob(), filename };
+  },
   clients: () => req<Client[]>("/api/clients"),
   discoverClients: (client_id?: string) =>
     req<DiscoveryStats>("/api/clients/discover", send("POST", client_id ? { client_id } : {})),

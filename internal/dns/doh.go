@@ -116,7 +116,10 @@ func dohClientAddr(r *http.Request, trustXFF bool) net.Addr {
 }
 
 // DoHServer wraps an http.Server serving RFC 8484 DNS-over-HTTPS.
-type DoHServer struct{ srv *http.Server }
+type DoHServer struct {
+	srv  *http.Server
+	addr string
+}
 
 // StartDoH binds addr and begins serving DoH queries through h using tlsCfg.
 // It returns once the listener is bound, so bind errors surface immediately.
@@ -136,7 +139,15 @@ func StartDoH(addr string, tlsCfg *tls.Config, h *DoHHandler) (*DoHServer, error
 			log.Printf("doh: %v", err)
 		}
 	}()
-	return &DoHServer{srv: srv}, nil
+	return &DoHServer{srv: srv, addr: ln.Addr().String()}, nil
+}
+
+// Addr returns the actual bound address.
+func (s *DoHServer) Addr() string {
+	if s == nil {
+		return ""
+	}
+	return s.addr
 }
 
 func (s *DoHServer) Shutdown() {

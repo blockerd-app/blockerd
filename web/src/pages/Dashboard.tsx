@@ -12,12 +12,14 @@ import {
 import { api, ClientStat } from '../api'
 import { useToast } from '../components/Toast'
 import DeviceIcon from '../components/DeviceIcon'
+import { copyToClipboard } from '../utils/clipboard'
 import {
   Activity,
   ShieldAlert,
   ShieldCheck,
   Zap,
   Layers,
+  Check,
   Copy,
   ExternalLink,
   Ban,
@@ -186,9 +188,16 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       : 1
 
   // Copy domain helper
-  const copyDomain = (domain: string) => {
-    navigator.clipboard.writeText(domain)
-    toast.info(`Copied ${domain} to clipboard`)
+  const [copiedDomain, setCopiedDomain] = useState<string | null>(null)
+  const copyDomain = async (domain: string) => {
+    const ok = await copyToClipboard(domain)
+    if (ok) {
+      setCopiedDomain(domain)
+      setTimeout(() => setCopiedDomain((cur) => (cur === domain ? null : cur)), 1600)
+      toast.success(`Copied ${domain} to clipboard`)
+    } else {
+      toast.error(`Could not copy ${domain}`)
+    }
   }
 
   // Timeline peak
@@ -499,11 +508,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                           {item.domain}
                         </span>
                         <button
-                          className="icon-action-btn"
-                          title="Copy domain"
+                          className={`icon-action-btn copy-btn-anim ${copiedDomain === item.domain ? 'copied' : ''}`}
+                          title={copiedDomain === item.domain ? 'Copied!' : 'Copy domain'}
                           onClick={() => copyDomain(item.domain)}
                         >
-                          <Copy size={12} />
+                          {copiedDomain === item.domain ? <Check size={12} /> : <Copy size={12} />}
                         </button>
                         {onNavigate && (
                           <button

@@ -26,6 +26,7 @@ BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedde
 - **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, wildcard, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
 - **Real-Time Query Inspection & Retention:** Live SSE query stream, per-client filter, upstream/DoH/answer tooltips, configurable auto-retention, instant date-range or full log clearing, and paginated lists with customizable rows-per-page.
 - **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
+- **Encrypted DNS (DoT `:853`, DoH `/dns-query` & Apple `.mobileconfig`):** Live-configurable RFC 7858 DNS-over-TLS and RFC 8484 DNS-over-HTTPS listeners in **Settings → Encrypted DNS** with 4 certificate modes (Self-Signed LAN, hot-reloaded Cert Files, Paste PEM, Let's Encrypt TLS-ALPN-01), 1-click iOS/iPadOS/macOS `.mobileconfig` profile generator (with optional Home Wi-Fi SSID scoping), and Android Private DNS / Browser guides.
 - **High Availability Sync:** Primary/Replica config, rules, blocklists, and Local DNS synchronization across redundant DNS servers.
 - **Cross-Platform:** Native macOS SwiftUI app (`macos/`) with transparent `pf` port-53 interception (catches even apps with hardcoded `8.8.8.8:53` / `1.1.1.1:53` DNS and routes them locally or to your home BlockerD server) & corporate VPN split-DNS loopback support, headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
 
@@ -50,6 +51,7 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | Domain Debugger & Live DNS Cache Inspector | Yes | Yes |
 | Per-Client Rules, Categories, Pause & Auto-Discovery (Hostname/MAC/Vendor) | Yes | Yes |
 | 1-Click Pi-hole (v5/v6) & AdGuard Home Importer | Yes | Yes |
+| Encrypted DNS (DoT `:853`, DoH UI & iOS/macOS `.mobileconfig` Generator) | Yes | Yes |
 | Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
 | Query Inspection Log, Client Filter, Retention & Cleanup | Yes | Yes |
 | SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |

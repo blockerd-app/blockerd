@@ -33,6 +33,7 @@ type Server struct {
 	DNS               *dns.Handler
 	LocalDNS          *localdns.Local
 	Discoverer        *discovery.Discoverer
+	EncryptedDNS      *dns.EncryptedManager
 	DefaultUpstreams  []string
 	DefaultRetainDays int
 	Cache             *dns.Cache
@@ -133,6 +134,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/local-dns/records/{id}", s.admin(s.handleLocalDNS))
 	mux.HandleFunc("GET /api/local-dns/config", s.viewer(s.handleLocalDNS))
 	mux.HandleFunc("PUT /api/local-dns/config", s.admin(s.handleLocalDNS))
+	mux.HandleFunc("GET /api/encrypted-dns", s.viewer(s.getEncryptedDNS))
+	mux.HandleFunc("PUT /api/encrypted-dns", s.admin(s.setEncryptedDNS))
+	mux.HandleFunc("POST /api/encrypted-dns/generate-selfsigned", s.admin(s.generateSelfSignedCert))
+	mux.HandleFunc("GET /api/encrypted-dns/mobileconfig", s.viewer(s.downloadMobileConfig))
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("POST /api/enroll", s.enroll)
 	mux.HandleFunc("GET /api/enrollments", s.viewer(s.listPending))

@@ -86,11 +86,13 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 
 		doh                 = flag.Bool("doh", envBool("BLOCKER_DOH"), "enable DNS-over-HTTPS (RFC 8484) on -doh-addr")
 		dohAddr             = flag.String("doh-addr", env("BLOCKER_DOH_ADDR", ":8443"), "DNS-over-HTTPS listen address")
-		dohCert             = flag.String("doh-cert", env("BLOCKER_DOH_CERT", ""), "DNS-over-HTTPS: TLS certificate PEM path (unused with -doh-autocert-domain)")
-		dohKey              = flag.String("doh-key", env("BLOCKER_DOH_KEY", ""), "DNS-over-HTTPS: TLS key PEM path (unused with -doh-autocert-domain)")
-		dohAutocertDomain   = flag.String("doh-autocert-domain", env("BLOCKER_DOH_AUTOCERT_DOMAIN", ""), "DNS-over-HTTPS: public hostname to auto-issue a Let's Encrypt cert for via TLS-ALPN-01 (needs -doh-addr reachable as this host's :443)")
-		dohAutocertCacheDir = flag.String("doh-autocert-cache-dir", env("BLOCKER_DOH_AUTOCERT_CACHE_DIR", ""), "DNS-over-HTTPS: where autocert caches issued certs (default: <data>/autocert)")
+		dohCert             = flag.String("doh-cert", env("BLOCKER_DOH_CERT", ""), "DNS-over-HTTPS/DoT: TLS certificate PEM path (unused with -doh-autocert-domain)")
+		dohKey              = flag.String("doh-key", env("BLOCKER_DOH_KEY", ""), "DNS-over-HTTPS/DoT: TLS key PEM path (unused with -doh-autocert-domain)")
+		dohAutocertDomain   = flag.String("doh-autocert-domain", env("BLOCKER_DOH_AUTOCERT_DOMAIN", ""), "DNS-over-HTTPS/DoT: public hostname to auto-issue a Let's Encrypt cert for via TLS-ALPN-01 (needs -doh-addr reachable as this host's :443)")
+		dohAutocertCacheDir = flag.String("doh-autocert-cache-dir", env("BLOCKER_DOH_AUTOCERT_CACHE_DIR", ""), "DNS-over-HTTPS/DoT: where autocert caches issued certs (default: <data>/autocert)")
 		dohTrustXFF         = flag.Bool("doh-trust-xff", envBool("BLOCKER_DOH_TRUST_XFF"), "DNS-over-HTTPS: trust X-Forwarded-For for client IP (only behind a trusted reverse proxy)")
+		dot                 = flag.Bool("dot", envBool("BLOCKER_DOT"), "enable DNS-over-TLS (RFC 7858) on -dot-addr")
+		dotAddr             = flag.String("dot-addr", env("BLOCKER_DOT_ADDR", ":853"), "DNS-over-TLS listen address")
 
 		syncFrom       = flag.String("sync-from", env("BLOCKER_SYNC_FROM", ""), "HA replica mode: Primary server base URL to sync rules/lists/categories from (e.g. https://primary:8553)")
 		syncToken      = flag.String("sync-token", env("BLOCKER_SYNC_TOKEN", ""), "HA sync bearer token (on Primary: dedicated read-only sync token; on Replica: token for Primary)")
@@ -435,26 +437,60 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	}
 	go domainCache.Watch(ctx)
 
-	var dohSrv *dns.DoHServer
-	dohPort := 0
+	encMgr := &dns.EncryptedManager{
+		Handler: handler,
+		DataDir: *dataDir,
+	}
+	encCfg := dns.DefaultEncryptedConfig()
+	if encCfg.Hostname == "" {
+		encCfg.Hostname = *name
+	}
+	if rawEnc, _ := st.Setting("encrypted_dns"); strings.TrimSpace(rawEnc) != "" {
+		if err := json.Unmarshal([]byte(rawEnc), &encCfg); err != nil {
+			log.Printf("encrypted dns saved config invalid (ignoring): %v", err)
+		}
+	}
+	// Honor explicit CLI/env flags if provided at startup.
 	if *doh {
-		cacheDir := *dohAutocertCacheDir
-		if cacheDir == "" {
-			cacheDir = filepath.Join(*dataDir, "autocert")
+		encCfg.DOHEnabled = true
+		encCfg.DOHAddr = *dohAddr
+		encCfg.DOHTrustXFF = *dohTrustXFF
+	}
+	if *dot {
+		encCfg.DOTEnabled = true
+		encCfg.DOTAddr = *dotAddr
+	}
+	if *dohAutocertDomain != "" {
+		encCfg.CertMode = dns.CertModeAutocert
+		encCfg.AutocertDomain = *dohAutocertDomain
+		if encCfg.Hostname == "" {
+			encCfg.Hostname = *dohAutocertDomain
 		}
-		tlsCfg, err := dns.DoHTLSConfig(*dohCert, *dohKey, *dohAutocertDomain, cacheDir)
-		if err != nil {
-			log.Fatalf("doh tls: %v", err)
+	} else if *dohCert != "" || *dohKey != "" {
+		encCfg.CertMode = dns.CertModeFiles
+		encCfg.CertFile = *dohCert
+		encCfg.KeyFile = *dohKey
+	}
+	if *dohAutocertCacheDir != "" {
+		encCfg.AutocertCacheDir = *dohAutocertCacheDir
+	}
+
+	if err := encMgr.Apply(encCfg); err != nil {
+		if *doh || *dot {
+			log.Fatalf("encrypted dns startup: %v", err)
 		}
-		dohHandler := &dns.DoHHandler{Inner: handler, TrustedXFF: *dohTrustXFF}
-		dohSrv, err = dns.StartDoH(*dohAddr, tlsCfg, dohHandler)
-		if err != nil {
-			log.Fatalf("doh listen %s: %v", *dohAddr, err)
-		}
-		if _, p, err := net.SplitHostPort(*dohAddr); err == nil {
+		log.Printf("encrypted dns restore warning: %v", err)
+	}
+	encStatus := encMgr.Status()
+	dohPort := 0
+	if encStatus.DOHRunning {
+		if _, p, err := net.SplitHostPort(encStatus.Config.DOHAddr); err == nil {
 			dohPort, _ = strconv.Atoi(p)
 		}
-		log.Printf("doh listening on %s", *dohAddr)
+		log.Printf("doh listening on %s", encStatus.Config.DOHAddr)
+	}
+	if encStatus.DOTRunning {
+		log.Printf("dot listening on %s", encStatus.Config.DOTAddr)
 	}
 
 	if *usePF {
@@ -623,6 +659,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		DNS:              handler,
 		LocalDNS:         localDNS,
 		Discoverer:       discoverer,
+		EncryptedDNS:     encMgr,
 		DefaultUpstreams:  defaultUps,
 		DefaultRetainDays: *listDays,
 		Cache:             cache,
@@ -673,9 +710,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(sctx)
-	if dohSrv != nil {
-		dohSrv.Shutdown()
-	}
+	encMgr.Shutdown()
 	srv.Shutdown()
 }
 

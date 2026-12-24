@@ -6,6 +6,7 @@ import Modal from '../components/Modal'
 import Pagination, { useClientPagination } from '../components/Pagination'
 import ClientGroupsPanel from '../components/ClientGroupsPanel'
 import DeviceIcon, { deviceTypeLabel } from '../components/DeviceIcon'
+import { copyToClipboard } from '../utils/clipboard'
 import {
   Laptop,
   Trash2,
@@ -1379,10 +1380,14 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
           <div className="modal-actions">
             <button
               className="btn btn-primary"
-              onClick={() => {
+              onClick={async () => {
                 if (issuedToken) {
-                  navigator.clipboard.writeText(issuedToken.token)
-                  toast.success('Token copied to clipboard')
+                  const ok = await copyToClipboard(issuedToken.token)
+                  if (ok) {
+                    toast.success('Token copied to clipboard')
+                  } else {
+                    toast.error('Could not copy token — select and copy manually')
+                  }
                 }
                 setIssuedToken(null)
               }}
