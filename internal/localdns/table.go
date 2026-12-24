@@ -279,3 +279,15 @@ func (t *Table) Reverse(arpa string) []string {
 	defer t.mu.RUnlock()
 	return append([]string(nil), t.rev[normName(arpa)]...)
 }
+
+// MatchRecords returns the raw admin records that match name (exact or closest wildcard)
+// without expanding CNAME chains. Used by the Domain Debugger.
+func (t *Table) MatchRecords(name string) []Record {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	rs := t.match(normName(name))
+	if len(rs) == 0 {
+		return nil
+	}
+	return append([]Record(nil), rs...)
+}

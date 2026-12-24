@@ -179,6 +179,70 @@ export type LocalDNSConfig = {
   single_label: boolean;
   mdns: boolean;
 };
+export type DebugRuleMatch = {
+  id: number;
+  pattern: string;
+  type: "Domain" | "Wildcard" | "Regex" | string;
+  scope: string;
+  matched_on: string;
+};
+export type DebugCategoryMatch = {
+  category_id: string;
+  category_name: string;
+  matched_domain: string;
+  feed_url: string;
+  scope: string;
+  applies: boolean;
+};
+export type DebugListMatch = {
+  list_id: number;
+  url: string;
+  matched_domain: string;
+};
+export type DebugLocalMatch = {
+  kind: string;
+  records?: LocalDNSRecord[];
+  ptr_names?: string[];
+  upstream?: string;
+};
+export type DebugStep = {
+  stage: string;
+  label: string;
+  status: "pass" | "block" | "allow" | "local" | "paused" | "hit" | "miss" | string;
+  overridden?: boolean;
+  detail: string;
+  rule_matches?: DebugRuleMatch[];
+  category_matches?: DebugCategoryMatch[];
+  list_matches?: DebugListMatch[];
+  local_match?: DebugLocalMatch;
+  answers?: string[];
+  cache_state?: string;
+  cache_rcode?: string;
+  ttl_sec?: number;
+};
+export type DebugProbeResult = {
+  answers?: string[];
+  rcode: string;
+  upstream?: string;
+  ms: number;
+  error?: string;
+};
+export type DebugDomainResult = {
+  domain: string;
+  qtype: string;
+  client_id?: string;
+  client_name?: string;
+  verdict: "blocked" | "allowed" | "local" | "paused" | string;
+  decided_by: string;
+  summary: string;
+  blocking_enabled: boolean;
+  global_paused: boolean;
+  client_paused: boolean;
+  suffixes_checked: string[];
+  steps: DebugStep[];
+  resolution?: DebugProbeResult;
+};
+
 export type Pending = { id: string; name: string; ip: string; at: number };
 export type BlockingState = { enabled: boolean; until: number };
 export type Rule = {
@@ -383,6 +447,14 @@ export const api = {
       `/api/cache?domain=${encodeURIComponent(domain)}${o.type ? `&type=${encodeURIComponent(o.type)}` : ""}${o.subdomains ? "&subdomains=1" : ""}`,
       send("DELETE"),
     ),
+  debugDomain: (p: { domain: string; client?: string; qtype?: string; resolve?: boolean }) => {
+    const qs = new URLSearchParams();
+    qs.set("domain", p.domain);
+    if (p.client) qs.set("client", p.client);
+    if (p.qtype) qs.set("qtype", p.qtype);
+    if (p.resolve) qs.set("resolve", "1");
+    return req<DebugDomainResult>(`/api/debug/domain?${qs.toString()}`);
+  },
   queryRetention: () => req<QueryRetention>("/api/queries/retention"),
   setQueryRetention: (retain_days: number, prune_now = true) =>
     req<QueryRetention>("/api/queries/retention", send("PUT", { retain_days, prune_now })),

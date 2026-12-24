@@ -267,3 +267,45 @@ func (g *Gravity) HasIn(names []string, listIDs []int64) bool {
 		return false
 	}
 }
+
+// GravityMatch identifies a domain suffix found in a loaded blocklist/category feed.
+type GravityMatch struct {
+	Domain string `json:"domain"`
+	ListID int64  `json:"list_id"`
+}
+
+// FindMatches returns every (domain, list_id) pair in gravity matching any of names.
+// Used by the Domain Debugger to report exact blocklists and categories.
+func (g *Gravity) FindMatches(names []string) ([]GravityMatch, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	candidates, ok := g.filterBloom(names)
+	if !ok {
+		return nil, nil
+	}
+	q := `SELECT domain, list_id FROM gravity WHERE domain IN (?` +
+		strings.Repeat(",?", len(candidates)-1) + `) ORDER BY list_id, domain`
+	args := make([]any, len(candidates))
+	for i, n := range candidates {
+		args[i] = n
+	}
+	rows, err := g.db.Query(q, args...)
+	if err != nil && strings.Contains(err.Error(), "no such table") {
+		g.ensureSchema()
+		rows, err = g.db.Query(q, args...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []GravityMatch
+	for rows.Next() {
+		var m GravityMatch
+		if err := rows.Scan(&m.Domain, &m.ListID); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

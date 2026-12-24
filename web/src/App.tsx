@@ -8,6 +8,7 @@ import Categories from './pages/Categories'
 import Lists from './pages/Lists'
 import Clients from './pages/Clients'
 import Rules from './pages/Rules'
+import DomainDebugger from './pages/DomainDebugger'
 import Upstreams from './pages/Upstreams'
 import LocalDNS from './pages/LocalDNS'
 import MyRules from './pages/MyRules'
@@ -44,6 +45,7 @@ import {
   ChevronDown,
   Check,
   Globe,
+  SearchCode,
 } from 'lucide-react'
 
 const PAUSES: [string, number][] = [
@@ -69,6 +71,7 @@ const FILTERING_SUBTABS = [
   { id: 'Categories', label: 'Categories', desc: 'One-click content feeds', icon: Layers },
   { id: 'Blocklists', label: 'Blocklists', desc: 'Host list subscriptions', icon: ShieldAlert },
   { id: 'Allow & deny', label: 'Allow & Deny', desc: 'Custom domain rules', icon: SlidersHorizontal },
+  { id: 'Domain debugger', label: 'Domain Debugger', desc: 'Trace why a domain is blocked', icon: SearchCode },
 ] as const
 
 const SETTINGS_SUBTABS = [
@@ -701,6 +704,9 @@ export default function App() {
         {tab === 'Filtering' && filteringSub === 'Blocklists' && <Lists readOnly={readOnly} />}
         {tab === 'Filtering' && filteringSub === 'Allow & deny' && (
           <Rules standalone={standalone} readOnly={readOnly} />
+        )}
+        {tab === 'Filtering' && filteringSub === 'Domain debugger' && (
+          <DomainDebugger standalone={standalone} readOnly={readOnly} admin={admin} />
         )}
 
         {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && <Upstreams />}

@@ -552,6 +552,12 @@ func anyRe(res []*regexp.Regexp, name string) bool {
 	return false
 }
 
+// Suffixes returns the domain and all of its registrable parent suffixes checked
+// during matching (bare TLDs excluded, max 16).
+func Suffixes(name string) []string {
+	return suffixes(strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), ".")))
+}
+
 // suffixes("a.b.com") = ["a.b.com", "b.com"] (bare TLDs excluded, max 16).
 func suffixes(name string) []string {
 	var out []string

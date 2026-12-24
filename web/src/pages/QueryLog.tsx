@@ -7,6 +7,7 @@ import { proExt } from '@pro-ext'
 import Modal from '../components/Modal'
 import DatePicker from '../components/DatePicker'
 import Pagination, { usePageSize } from '../components/Pagination'
+import DomainDebuggerModal from '../components/DomainDebuggerModal'
 import {
   Search,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   Trash2,
   Clock,
   Calendar,
+  SearchCode,
 } from 'lucide-react'
 
 const MAX_LIVE_BUFFER = 100
@@ -190,6 +192,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   const [live, setLive] = useState(true)
   const [fresh, setFresh] = useState<Query[]>([])
   const [explainRow, setExplainRow] = useState<{ domain: string; qtype: string } | null>(null)
+  const [debugRow, setDebugRow] = useState<{ domain: string; qtype: string; client?: string } | null>(null)
   const [manageOpen, setManageOpen] = useState(false)
   const [retainDays, setRetainDays] = useState(30)
   const [pruneNow, setPruneNow] = useState(true)
@@ -570,6 +573,21 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                 </td>
                 <td className="text-right">
                   <div className="qlog-actions">
+                    <button
+                      type="button"
+                      className="qaction-btn debug"
+                      title="Trace why this domain was blocked or allowed"
+                      aria-label={`Trace ${r.domain}`}
+                      onClick={() =>
+                        setDebugRow({
+                          domain: r.domain,
+                          qtype: r.qtype,
+                          client: ipToClientId[r.client] || r.client || undefined,
+                        })
+                      }
+                    >
+                      <SearchCode size={14} />
+                    </button>
                     {proAvailable && proExt.DomainExplainModal && (
                       <button
                         type="button"
@@ -657,6 +675,13 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
           onOpenUpgrade={() => onOpenUpgrade?.()}
         />
       )}
+
+      <DomainDebuggerModal
+        target={debugRow}
+        readOnly={readOnly}
+        admin={admin}
+        onClose={() => setDebugRow(null)}
+      />
 
       <Modal
         isOpen={manageOpen}

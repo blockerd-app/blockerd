@@ -108,6 +108,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cache", s.viewer(s.cacheInfo))
 	mux.HandleFunc("POST /api/cache/flush", s.admin(s.flushCache))
 	mux.HandleFunc("DELETE /api/cache", s.admin(s.deleteCache))
+	mux.HandleFunc("GET /api/debug/domain", s.debugDomain)
 	mux.HandleFunc("GET /api/upstreams", s.viewer(s.getUpstreams))
 	mux.HandleFunc("PUT /api/upstreams", s.admin(s.setUpstreams))
 	mux.HandleFunc("POST /api/upstreams/reset", s.admin(s.resetUpstreams))

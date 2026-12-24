@@ -7,9 +7,17 @@ interface ModalProps {
   title: string
   children: React.ReactNode
   maxWidth?: string
+  maxHeight?: string
 }
 
-export default function Modal({ isOpen, onClose, title, children, maxWidth = '440px' }: ModalProps) {
+export default function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  maxWidth = '440px',
+  maxHeight = '75vh',
+}: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -30,7 +38,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = '44
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-container"
-        style={{ maxWidth }}
+        style={{ maxWidth, maxHeight }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

@@ -97,6 +97,79 @@ func (l *Local) Config() Config {
 
 func (l *Local) Records() []Record { return l.table.List() }
 
+// Inspection describes how Local DNS would handle a given domain without performing
+// network I/O or mutating state.
+type Inspection struct {
+	Matched  bool     `json:"matched"`
+	Kind     Kind     `json:"kind,omitempty"`
+	Detail   string   `json:"detail,omitempty"`
+	Records  []Record `json:"records,omitempty"`
+	PTRNames []string `json:"ptr_names,omitempty"`
+	Upstream string   `json:"upstream,omitempty"`
+	Dynamic  bool     `json:"dynamic,omitempty"` // true for mDNS / conditional forward / single-label (runs after blocklist)
+}
+
+// Inspect reports whether name matches a static local record (evaluated before
+// blocklists) or a dynamic LAN rule (evaluated after blocklists).
+func (l *Local) Inspect(rawName string, qtype uint16) Inspection {
+	name := normName(rawName)
+	if name == "" {
+		return Inspection{}
+	}
+	if recs := l.table.MatchRecords(name); len(recs) > 0 {
+		return Inspection{
+			Matched: true,
+			Kind:    KindRecord,
+			Detail:  "Matched custom Local DNS record (takes priority over blocklists)",
+			Records: recs,
+		}
+	}
+	if qtype == dns.TypePTR {
+		if ptrs := l.table.Reverse(name); len(ptrs) > 0 {
+			return Inspection{
+				Matched:  true,
+				Kind:     KindRecord,
+				Detail:   "Matched automatic reverse PTR for custom Local DNS record",
+				PTRNames: ptrs,
+			}
+		}
+	}
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		return Inspection{
+			Matched: true,
+			Kind:    KindBuiltin,
+			Detail:  "Built-in RFC 6761 localhost record (127.0.0.1 / ::1)",
+		}
+	}
+	cfg := l.Config()
+	if cfg.MDNS && strings.HasSuffix(name, ".local") {
+		return Inspection{
+			Matched: true,
+			Kind:    KindMDNS,
+			Detail:  "Resolved on LAN via multicast DNS (*.local)",
+			Dynamic: true,
+		}
+	}
+	if cfg.forwards(name) {
+		return Inspection{
+			Matched:  true,
+			Kind:     KindForward,
+			Detail:   "Conditionally forwarded to LAN upstream " + cfg.Upstream,
+			Upstream: cfg.Upstream,
+			Dynamic:  true,
+		}
+	}
+	if cfg.SingleLabel && cfg.Upstream == "" && !strings.Contains(name, ".") {
+		return Inspection{
+			Matched: true,
+			Kind:    KindNoName,
+			Detail:  "Single-label hostname kept local (NXDOMAIN — never leaked to public DNS)",
+			Dynamic: true,
+		}
+	}
+	return Inspection{}
+}
+
 // SetResolver is optional. When a local CNAME points at an outside name, r is
 // called to resolve it and its answer is appended. Safe to call while serving.
 func (l *Local) SetResolver(r Resolver) {

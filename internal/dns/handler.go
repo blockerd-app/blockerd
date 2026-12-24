@@ -25,6 +25,11 @@ var canary = map[string]bool{
 	"mask-h2.icloud.com":      true,
 }
 
+// IsCanary reports whether name is a built-in browser/OS DoH/Private Relay canary domain.
+func IsCanary(name string) bool {
+	return canary[strings.ToLower(strings.TrimSuffix(name, "."))]
+}
+
 type Matcher interface {
 	Check(domain, client string) bool
 }
@@ -400,6 +405,86 @@ func (h *Handler) refreshAsync(key string, r *mdns.Msg) {
 			h.enqueueJob(&CacheWriteJob{Cache: h.Cache, Key: key, Msg: resp})
 		}
 	}()
+}
+
+// ProbeResult holds the result of a read-only diagnostic DNS resolution.
+type ProbeResult struct {
+	Answers  []string `json:"answers"`
+	Rcode    string   `json:"rcode"`
+	Upstream string   `json:"upstream,omitempty"`
+	Millis   float64  `json:"ms"`
+	Error    string   `json:"error,omitempty"`
+}
+
+// PeekCache inspects the DNS cache for (name, qtype) without modifying it or triggering a refresh.
+func (h *Handler) PeekCache(name string, qtype uint16) (answers []string, state string, rcode string, ttlSec int, hit bool) {
+	if h == nil || h.Cache == nil {
+		return nil, "miss", "", 0, false
+	}
+	key := strings.ToLower(strings.TrimSuffix(name, ".")) + "|" + strconv.Itoa(int(qtype)) + "|" + strconv.Itoa(int(mdns.ClassINET))
+	msg, st, rem := h.Cache.Inspect(key)
+	if msg == nil || st == Miss {
+		return nil, "miss", "", 0, false
+	}
+	switch st {
+	case Fresh:
+		state = "fresh"
+	case Prefetch:
+		state = "prefetch"
+	case Stale:
+		state = "stale"
+	default:
+		state = "miss"
+	}
+	return extractAnswerList(msg), state, mdns.RcodeToString[msg.Rcode], rem, true
+}
+
+// ProbeResolve performs a live diagnostic upstream lookup for (name, qtype) without
+// writing to the query log or altering DNS cache/metrics.
+func (h *Handler) ProbeResolve(name string, qtype uint16) ProbeResult {
+	if h == nil {
+		return ProbeResult{Error: "DNS handler unavailable"}
+	}
+	start := time.Now()
+	req := new(mdns.Msg)
+	req.SetQuestion(mdns.Fqdn(strings.ToLower(strings.TrimSuffix(name, "."))), qtype)
+	req.RecursionDesired = true
+
+	var domUps []string
+	if h.DomainDNS != nil {
+		domUps = h.DomainDNS(strings.ToLower(strings.TrimSuffix(name, ".")))
+	}
+	resp, up, _ := h.resolveWith(req, domUps)
+	ms := float64(time.Since(start).Microseconds()) / 1000
+	if resp == nil {
+		return ProbeResult{
+			Rcode:    "SERVFAIL",
+			Upstream: up,
+			Millis:   ms,
+			Error:    "No response from upstream DNS servers",
+		}
+	}
+	return ProbeResult{
+		Answers:  extractAnswerList(resp),
+		Rcode:    mdns.RcodeToString[resp.Rcode],
+		Upstream: up,
+		Millis:   ms,
+	}
+}
+
+func extractAnswerList(resp *mdns.Msg) []string {
+	s := extractAnswer(resp)
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ", ")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // hasAnswer reports whether a DNS response succeeded with at least one answer record.

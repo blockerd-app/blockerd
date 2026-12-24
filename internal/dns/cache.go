@@ -97,6 +97,38 @@ func (c *Cache) Get(key string) (*mdns.Msg, State) {
 	return nil, Miss
 }
 
+// Inspect returns a read-only view of a cached entry along with its remaining fresh TTL
+// in seconds and cache state, without modifying the cache.
+func (c *Cache) Inspect(key string) (msg *mdns.Msg, st State, ttlRemainingSec int) {
+	s := c.shard(key)
+	s.mu.RLock()
+	e, ok := s.m[key]
+	s.mu.RUnlock()
+	if !ok {
+		return nil, Miss, 0
+	}
+	stale := c.StaleFor
+	now := time.Now()
+	switch {
+	case now.Before(e.exp):
+		rem := int(math.Ceil(e.exp.Sub(now).Seconds()))
+		if rem < 0 {
+			rem = 0
+		}
+		out := e.msg.Copy()
+		shiftTTL(out, uint32(now.Sub(e.stored).Seconds()))
+		if e.exp.Sub(now) < e.ttl/10 {
+			return out, Prefetch, rem
+		}
+		return out, Fresh, rem
+	case e.staleOK && stale > 0 && now.Before(e.exp.Add(stale)):
+		out := e.msg.Copy()
+		setTTL(out, 30)
+		return out, Stale, 0
+	}
+	return nil, Miss, 0
+}
+
 func (c *Cache) Put(key string, m *mdns.Msg) {
 	if m.Truncated || (m.Rcode != mdns.RcodeSuccess && m.Rcode != mdns.RcodeNameError) {
 		return
