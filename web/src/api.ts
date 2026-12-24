@@ -9,7 +9,16 @@ export type Summary = {
   until: number;
 };
 export type DomainCount = { domain: string; count: number };
-export type ClientStat = { name: string; total: number; blocked: number; allowed: number };
+export type ClientStat = {
+  name: string;
+  vendor?: string;
+  device_type?: string;
+  mac?: string;
+  hostname?: string;
+  total: number;
+  blocked: number;
+  allowed: number;
+};
 export type ImportResult = {
   dry_run: boolean;
   lists: { added: number; existing: number; invalid: string[] };
@@ -64,6 +73,19 @@ export type Client = {
   ips: string[];
   enrolled: boolean;
   revoked: boolean;
+  mac?: string;
+  vendor?: string;
+  hostname?: string;
+  device_type?: string;
+};
+export type DiscoveryStats = {
+  checked: number;
+  updated: number;
+  renamed: number;
+  hostnames_found: number;
+  macs_found: number;
+  vendors_found: number;
+  duration_ms: number;
 };
 export type GroupColor = "periwinkle" | "sage" | "rose" | "amber" | "slate";
 export type ClientGroup = {
@@ -589,6 +611,8 @@ export const api = {
   setLocalDNSConfig: (cfg: LocalDNSConfig) =>
     req<LocalDNSConfig>("/api/local-dns/config", send("PUT", cfg)),
   clients: () => req<Client[]>("/api/clients"),
+  discoverClients: (client_id?: string) =>
+    req<DiscoveryStats>("/api/clients/discover", send("POST", client_id ? { client_id } : {})),
   createClient: (b: { name: string; ips?: string[] }) =>
     req<Client>("/api/clients", send("POST", b)),
   patchClient: (id: string, b: { name?: string; add_ips?: string[]; remove_ips?: string[] }) =>

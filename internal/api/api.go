@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/blockerd-app/blockerd/internal/blocklist"
+	"github.com/blockerd-app/blockerd/internal/discovery"
 	"github.com/blockerd-app/blockerd/internal/dns"
 	"github.com/blockerd-app/blockerd/internal/ext"
 	"github.com/blockerd-app/blockerd/internal/localdns"
@@ -31,6 +32,7 @@ type Server struct {
 	Mgr               *blocklist.Manager
 	DNS               *dns.Handler
 	LocalDNS          *localdns.Local
+	Discoverer        *discovery.Discoverer
 	DefaultUpstreams  []string
 	DefaultRetainDays int
 	Cache             *dns.Cache
@@ -105,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/rules/{id}", s.deleteRule)
 	mux.HandleFunc("GET /api/clients", s.viewer(s.listClients))
 	mux.HandleFunc("POST /api/clients", s.admin(s.createClient))
+	mux.HandleFunc("POST /api/clients/discover", s.admin(s.discoverClients))
 	mux.HandleFunc("POST /api/clients/heartbeat", s.heartbeat)
 	mux.HandleFunc("PATCH /api/clients/{id}", s.admin(s.patchClient))
 	mux.HandleFunc("PUT /api/clients/{id}/blocking", s.admin(s.setClientBlocking))

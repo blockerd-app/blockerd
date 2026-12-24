@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast'
 import Modal from '../components/Modal'
 import Pagination, { useClientPagination } from '../components/Pagination'
 import ClientGroupsPanel from '../components/ClientGroupsPanel'
+import DeviceIcon, { deviceTypeLabel } from '../components/DeviceIcon'
 import {
   Laptop,
   Trash2,
@@ -22,6 +23,7 @@ import {
   Wifi,
   WifiOff,
   Users,
+  Radar,
 } from 'lucide-react'
 
 type StatusFilter = 'all' | 'online' | 'offline' | 'paused'
@@ -177,6 +179,24 @@ function ClientManageModal({
       onClose()
     },
     onError: (err: Error) => toast.error(err.message || 'Failed to remove client'),
+  })
+
+  const probeClient = useMutation({
+    mutationFn: () => (client ? api.discoverClients(client.id) : Promise.resolve(null)),
+    onSuccess: (res) => {
+      if (!res) return
+      if (res.updated || res.hostnames_found || res.macs_found) {
+        toast.success(
+          `Probed device: ${res.hostnames_found ? 'hostname found' : 'no hostname'}, ${
+            res.vendors_found ? 'vendor identified' : res.macs_found ? 'MAC found' : 'no ARP entry'
+          }`,
+        )
+      } else {
+        toast.info('No additional LAN hostname or ARP record found for this device')
+      }
+      onChanged()
+    },
+    onError: (err: Error) => toast.error(err.message || 'Device probe failed'),
   })
 
   if (!client) return null
@@ -598,6 +618,47 @@ function ClientManageModal({
             </div>
 
             <div className="client-access-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div className="client-rules-heading" style={{ margin: 0 }}>
+                  Auto-Discovered Hardware
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  disabled={probeClient.isPending || client.ips.length === 0}
+                  onClick={() => probeClient.mutate()}
+                >
+                  <Radar size={13} className={probeClient.isPending ? 'spin' : ''} />
+                  <span>{probeClient.isPending ? 'Probing…' : 'Re-probe Device'}</span>
+                </button>
+              </div>
+              <div className="client-discovery-grid">
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Hostname</span>
+                  <span className="client-discovery-v" title={client.hostname || 'Not discovered'}>
+                    {client.hostname ? <code>{client.hostname}</code> : '—'}
+                  </span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">MAC Address</span>
+                  <span className="client-discovery-v" title={client.mac || 'Not in ARP table'}>
+                    {client.mac ? <code>{client.mac}</code> : '—'}
+                  </span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Hardware Vendor</span>
+                  <span className="client-discovery-v">{client.vendor || '—'}</span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Device Type</span>
+                  <span className="client-discovery-v">
+                    {client.device_type ? deviceTypeLabel(client.device_type) : '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="client-access-card">
               <div className="client-rules-heading">Client Token &amp; Access</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span
@@ -696,22 +757,57 @@ function Row({
         </div>
       </td>
       <td>
-        {readOnly ? (
-          <strong>{c.name}</strong>
-        ) : (
-          <input
-            className="form-input client-name-input"
-            value={name}
-            aria-label={`Name for ${c.name}`}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name !== c.name && patch({ name })}
-          />
-        )}
-        {c.auto && (
-          <div className="hint" style={{ fontSize: 11, marginTop: 4 }}>
-            Discovered from DNS traffic
+        <div className="client-name-cell">
+          <span
+            className={`client-device-icon ${c.vendor || c.device_type ? 'identified' : ''}`}
+            title={
+              [c.vendor, deviceTypeLabel(c.device_type)].filter(Boolean).join(' · ') ||
+              'Network device'
+            }
+          >
+            <DeviceIcon type={c.device_type} size={15} />
+          </span>
+          <div className="client-name-stack">
+            {readOnly ? (
+              <strong>{c.name}</strong>
+            ) : (
+              <input
+                className="form-input client-name-input"
+                value={name}
+                aria-label={`Name for ${c.name}`}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => name.trim() && name !== c.name && patch({ name })}
+              />
+            )}
+            {(c.vendor || c.mac || (c.hostname && c.hostname !== c.name) || c.auto) && (
+              <div className="client-meta-row">
+                {c.vendor && (
+                  <span
+                    className={`vendor-pill ${c.vendor === 'Private MAC' ? 'private' : ''}`}
+                    title={
+                      c.vendor === 'Private MAC'
+                        ? 'Locally administered randomized Wi-Fi MAC address'
+                        : `Manufacturer resolved from IEEE OUI (${c.mac})`
+                    }
+                  >
+                    {c.vendor}
+                  </span>
+                )}
+                {c.mac && <span className="mac-tag">{c.mac}</span>}
+                {c.hostname &&
+                  c.hostname.toLowerCase() !== c.name.toLowerCase() &&
+                  c.hostname.toLowerCase() !== `${c.name.toLowerCase()}.local` && (
+                    <span className="host-tag" title="Discovered LAN hostname">
+                      {c.hostname}
+                    </span>
+                  )}
+                {c.auto && !c.vendor && !c.mac && !c.hostname && (
+                  <span>Discovered from DNS traffic</span>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </td>
       <td>
         <div className="scope">
@@ -828,10 +924,22 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
 
   const done = () => {
     qc.invalidateQueries({ queryKey: ['clients'] })
+    qc.invalidateQueries({ queryKey: ['clients-stats'] })
     qc.invalidateQueries({ queryKey: ['categories'] })
     qc.invalidateQueries({ queryKey: ['rules'] })
     qc.invalidateQueries({ queryKey: ['summary'] })
   }
+
+  const discover = useMutation({
+    mutationFn: () => api.discoverClients(),
+    onSuccess: (res) => {
+      done()
+      toast.success(
+        `Scanned ${res.checked} ${res.checked === 1 ? 'device' : 'devices'} (${res.duration_ms}ms) — ${res.hostnames_found} hostnames, ${res.macs_found} MACs, ${res.vendors_found} vendors`,
+      )
+    },
+    onError: (e: Error) => toast.error(e.message || 'Client discovery failed'),
+  })
 
   const create = useMutation({
     mutationFn: () => {
@@ -926,7 +1034,11 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       return (
         c.name.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q) ||
-        c.ips.some((ip) => ip.toLowerCase().includes(q))
+        c.ips.some((ip) => ip.toLowerCase().includes(q)) ||
+        (c.mac ?? '').toLowerCase().includes(q) ||
+        (c.vendor ?? '').toLowerCase().includes(q) ||
+        (c.hostname ?? '').toLowerCase().includes(q) ||
+        (c.device_type ?? '').toLowerCase().includes(q)
       )
     })
   }, [allClients, statusFilter, search])
@@ -1039,7 +1151,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             <input
               type="text"
               className="form-input category-search-input"
-              placeholder="Search by name or IP…"
+              placeholder="Search name, IP, MAC, or vendor…"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
@@ -1061,10 +1173,22 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             )}
           </div>
           {!readOnly && (
-            <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
-              <Plus size={14} />
-              <span>Add Client</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={discover.isPending}
+                title="Probe LAN via mDNS, reverse PTR, Local DNS, and ARP/OUI vendor lookup"
+                onClick={() => discover.mutate()}
+              >
+                <Radar size={14} className={discover.isPending ? 'spin' : ''} />
+                <span>{discover.isPending ? 'Discovering…' : 'Discover Devices'}</span>
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+                <Plus size={14} />
+                <span>Add Client</span>
+              </button>
+            </>
           )}
         </div>
       </div>

@@ -74,19 +74,21 @@ func MigrateSQLiteToPostgres(sqliteDir string, dst *Store, includeQueries bool) 
 	}
 
 	// 3. Clients, client_ips, client_tokens
-	if rows, err := src.db.Query(`SELECT id, name, auto, last_seen, revoked FROM clients`); err == nil {
+	if rows, err := src.db.Query(`SELECT id, name, auto, last_seen, revoked, mac, vendor, hostname, device_type FROM clients`); err == nil {
 		for rows.Next() {
-			var id, name string
+			var id, name, mac, vendor, hostname, deviceType string
 			var auto, revoked int
 			var lastSeen int64
-			if err := rows.Scan(&id, &name, &auto, &lastSeen, &revoked); err != nil {
+			if err := rows.Scan(&id, &name, &auto, &lastSeen, &revoked, &mac, &vendor, &hostname, &deviceType); err != nil {
 				rows.Close()
 				return stats, err
 			}
 			if _, err := dst.db.Exec(
-				`INSERT INTO clients(id,name,auto,last_seen,revoked) VALUES(?,?,?,?,?)
-				 ON CONFLICT(id) DO UPDATE SET name=excluded.name, auto=excluded.auto, last_seen=excluded.last_seen, revoked=excluded.revoked`,
-				id, name, auto, lastSeen, revoked,
+				`INSERT INTO clients(id,name,auto,last_seen,revoked,mac,vendor,hostname,device_type) VALUES(?,?,?,?,?,?,?,?,?)
+				 ON CONFLICT(id) DO UPDATE SET
+				   name=excluded.name, auto=excluded.auto, last_seen=excluded.last_seen, revoked=excluded.revoked,
+				   mac=excluded.mac, vendor=excluded.vendor, hostname=excluded.hostname, device_type=excluded.device_type`,
+				id, name, auto, lastSeen, revoked, mac, vendor, hostname, deviceType,
 			); err != nil {
 				rows.Close()
 				return stats, fmt.Errorf("migrate client %q: %w", id, err)

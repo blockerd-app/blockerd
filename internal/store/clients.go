@@ -97,6 +97,19 @@ func migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "clients", "revoked", `INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return err
 	}
+	// Auto-discovered device identity metadata (hostname, MAC, OUI vendor, device kind)
+	if err := ensureColumn(db, "clients", "mac", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "clients", "vendor", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "clients", "hostname", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "clients", "device_type", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	// queries.upstream / queries.answer record upstream resolver and resolved IPs/answers
 	if err := ensureColumn(db, "queries", "upstream", `TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
@@ -174,6 +187,10 @@ type Client struct {
 	IPs        []string `json:"ips"`
 	Enrolled   bool     `json:"enrolled"` // has a token
 	Revoked    bool     `json:"revoked"`  // enrollment refused until re-allowed
+	MAC        string   `json:"mac,omitempty"`
+	Vendor     string   `json:"vendor,omitempty"`
+	Hostname   string   `json:"hostname,omitempty"`
+	DeviceType string   `json:"device_type,omitempty"`
 }
 
 func (s *Store) lookupIP(ip string) (string, error) {
@@ -209,6 +226,9 @@ func (s *Store) ClientForIP(ip string) (string, error) {
 		return "", err
 	}
 	s.markKnown(ip, true)
+	if s.OnNewClient != nil {
+		s.OnNewClient()
+	}
 	return id, nil
 }
 
@@ -259,6 +279,12 @@ func (s *Store) TouchClient(id, name, ip string) (cid string, changed bool, err 
 				{`DELETE FROM rule_clients WHERE client_id=?`, []any{old}},
 				{`INSERT INTO category_clients(category,client_id) SELECT category,? FROM category_clients WHERE client_id=? ON CONFLICT DO NOTHING`, []any{id, old}},
 				{`DELETE FROM category_clients WHERE client_id=?`, []any{old}},
+				{`UPDATE clients SET
+					mac = CASE WHEN mac = '' THEN COALESCE((SELECT mac FROM clients WHERE id=?), '') ELSE mac END,
+					vendor = CASE WHEN vendor = '' THEN COALESCE((SELECT vendor FROM clients WHERE id=?), '') ELSE vendor END,
+					hostname = CASE WHEN hostname = '' THEN COALESCE((SELECT hostname FROM clients WHERE id=?), '') ELSE hostname END,
+					device_type = CASE WHEN device_type = '' THEN COALESCE((SELECT device_type FROM clients WHERE id=?), '') ELSE device_type END
+					WHERE id=?`, []any{old, old, old, old, id}},
 				{`DELETE FROM clients WHERE id=?`, []any{old}},
 			} {
 				if _, err = tx.Exec(st.q, st.args...); err != nil {
@@ -306,6 +332,7 @@ func (s *Store) NoteClients(ips map[string]bool) {
 
 func (s *Store) Clients() ([]Client, error) {
 	rows, err := s.db.Query(`SELECT c.id,c.name,c.auto,c.last_seen,c.revoked,
+		c.mac,c.vendor,c.hostname,c.device_type,
 		CASE WHEN EXISTS(SELECT 1 FROM client_tokens t WHERE t.client_id=c.id) THEN 1 ELSE 0 END
 		FROM clients c ORDER BY c.auto, LOWER(c.name)`)
 	if err != nil {
@@ -316,7 +343,7 @@ func (s *Store) Clients() ([]Client, error) {
 	for rows.Next() {
 		var c Client
 		var a, rv, en int
-		if err := rows.Scan(&c.ID, &c.Name, &a, &c.LastSeen, &rv, &en); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &a, &c.LastSeen, &rv, &c.MAC, &c.Vendor, &c.Hostname, &c.DeviceType, &en); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -415,6 +442,69 @@ func (s *Store) RenameClient(id, name string) error {
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+// UpdateClientDiscovery persists auto-discovered identity metadata for a client.
+// Empty arguments preserve previously discovered values so offline devices retain
+// their MAC/vendor/hostname after dropping out of the OS ARP cache.
+// If the client is still automatic (auto=1) and displayName is non-empty, its
+// display name is updated while keeping auto=1 so a manual RenameClient always wins.
+func (s *Store) UpdateClientDiscovery(id, hostname, displayName, mac, vendor, deviceType string) (updated bool, renamed bool, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, false, err
+	}
+	defer tx.Rollback()
+
+	var curName, curHost, curMAC, curVendor, curKind string
+	var curAuto int
+	err = tx.QueryRow(`SELECT name, auto, hostname, mac, vendor, device_type FROM clients WHERE id=?`, id).
+		Scan(&curName, &curAuto, &curHost, &curMAC, &curVendor, &curKind)
+	if err != nil {
+		return false, false, err
+	}
+
+	nextName := curName
+	nextHost := curHost
+	nextMAC := curMAC
+	nextVendor := curVendor
+	nextKind := curKind
+
+	if hostname != "" && hostname != curHost {
+		nextHost = hostname
+		updated = true
+	}
+	if mac != "" && mac != curMAC {
+		nextMAC = mac
+		updated = true
+	}
+	if vendor != "" && vendor != curVendor {
+		nextVendor = vendor
+		updated = true
+	}
+	if deviceType != "" && deviceType != curKind {
+		nextKind = deviceType
+		updated = true
+	}
+	if curAuto == 1 && displayName != "" && displayName != curName {
+		nextName = displayName
+		renamed = true
+		updated = true
+	}
+	if !updated {
+		return false, false, nil
+	}
+
+	if _, err := tx.Exec(
+		`UPDATE clients SET name=?, hostname=?, mac=?, vendor=?, device_type=? WHERE id=?`,
+		nextName, nextHost, nextMAC, nextVendor, nextKind, id,
+	); err != nil {
+		return false, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return updated, renamed, nil
 }
 
 // prune drops automatic clients that lost all their IPs.
@@ -784,16 +874,27 @@ func (s *Store) RemoveClientFromRule(ruleID int64, cid string) (deleted bool, er
 // ---------- per-client statistics ----------
 
 type ClientStat struct {
-	Name    string `json:"name"`
-	Total   int64  `json:"total"`
-	Blocked int64  `json:"blocked"`
-	Allowed int64  `json:"allowed"`
+	Name       string `json:"name"`
+	Vendor     string `json:"vendor,omitempty"`
+	DeviceType string `json:"device_type,omitempty"`
+	MAC        string `json:"mac,omitempty"`
+	Hostname   string `json:"hostname,omitempty"`
+	Total      int64  `json:"total"`
+	Blocked    int64  `json:"blocked"`
+	Allowed    int64  `json:"allowed"`
 }
 
 // ClientStats counts queries per client since sinceMs, busiest first. All IPs of a
 // client count together; IPs without a client record count on their own.
 func (s *Store) ClientStats(sinceMs int64, limit int) ([]ClientStat, error) {
-	rows, err := s.readDB().Query(`SELECT COALESCE(MAX(c.name), MAX(q.client), ''), COUNT(*), COALESCE(SUM(q.blocked), 0)
+	rows, err := s.readDB().Query(`SELECT
+		COALESCE(MAX(c.name), MAX(q.client), ''),
+		COALESCE(MAX(c.vendor), ''),
+		COALESCE(MAX(c.device_type), ''),
+		COALESCE(MAX(c.mac), ''),
+		COALESCE(MAX(c.hostname), ''),
+		COUNT(*),
+		COALESCE(SUM(q.blocked), 0)
 		FROM queries q
 		LEFT JOIN client_ips i ON i.ip = q.client
 		LEFT JOIN clients c ON c.id = i.client_id
@@ -807,7 +908,7 @@ func (s *Store) ClientStats(sinceMs int64, limit int) ([]ClientStat, error) {
 	out := []ClientStat{}
 	for rows.Next() {
 		var c ClientStat
-		if err := rows.Scan(&c.Name, &c.Total, &c.Blocked); err != nil {
+		if err := rows.Scan(&c.Name, &c.Vendor, &c.DeviceType, &c.MAC, &c.Hostname, &c.Total, &c.Blocked); err != nil {
 			return nil, err
 		}
 		if c.Name == "" {

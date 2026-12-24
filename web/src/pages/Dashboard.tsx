@@ -11,6 +11,7 @@ import {
 } from 'recharts'
 import { api, ClientStat } from '../api'
 import { useToast } from '../components/Toast'
+import DeviceIcon from '../components/DeviceIcon'
 import {
   Activity,
   ShieldAlert,
@@ -164,7 +165,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     }
     if (clientFilter.trim()) {
       const q = clientFilter.toLowerCase().trim()
-      list = list.filter((c) => c.name.toLowerCase().includes(q))
+      list = list.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.vendor ?? '').toLowerCase().includes(q) ||
+          (c.hostname ?? '').toLowerCase().includes(q) ||
+          (c.mac ?? '').toLowerCase().includes(q),
+      )
     }
     return list.slice(0, 10)
   }, [clients.data, clientTab, clientFilter])
@@ -632,9 +639,20 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
                     <div className="insight-info">
                       <div className="insight-domain-line">
-                        <span className="insight-name" title={c.name}>
+                        <DeviceIcon type={c.device_type} size={13} className="insight-device-icon" />
+                        <span
+                          className="insight-name"
+                          title={[c.name, c.vendor, c.mac].filter(Boolean).join(' · ')}
+                        >
                           {c.name}
                         </span>
+                        {c.vendor && (
+                          <span
+                            className={`vendor-pill ${c.vendor === 'Private MAC' ? 'private' : ''}`}
+                          >
+                            {c.vendor}
+                          </span>
+                        )}
                         {onNavigate && (
                           <button
                             className="icon-action-btn"

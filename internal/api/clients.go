@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/blockerd-app/blockerd/internal/blocklist"
+	"github.com/blockerd-app/blockerd/internal/discovery"
 	"github.com/blockerd-app/blockerd/internal/model"
 	"github.com/blockerd-app/blockerd/internal/store"
 )
@@ -230,6 +232,41 @@ func (s *Server) deleteClient(w http.ResponseWriter, r *http.Request) {
 	}
 	s.changed()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/clients/discover (admin): probes LAN clients (or a single client_id)
+// via Local DNS, mDNS reverse PTR, router PTR, /etc/hosts, and OS ARP/neighbor
+// tables to resolve hostnames, MAC addresses, and hardware OUI vendors.
+func (s *Server) discoverClients(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ClientID string `json:"client_id"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			fail(w, 400, err)
+			return
+		}
+	}
+	target := strings.TrimSpace(body.ClientID)
+	if target != "" && !s.Store.ClientExists(target) {
+		fail(w, 404, errors.New("client not found"))
+		return
+	}
+	disc := s.Discoverer
+	if disc == nil {
+		disc = &discovery.Discoverer{
+			Store:    s.Store,
+			LocalDNS: s.LocalDNS,
+		}
+	}
+	stats, err := disc.Sweep(r.Context(), target)
+	if status(w, err) {
+		return
+	}
+	if stats.Updated > 0 || stats.Renamed > 0 {
+		s.bumpPolicyRev()
+	}
+	writeJSON(w, stats)
 }
 
 // ---- rules ----

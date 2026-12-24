@@ -225,6 +225,9 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   }, [initialClient])
 
   const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false }) // admin / read-only portal
+  const clientByIP = Object.fromEntries(
+    clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c])) ?? []
+  )
   const names: Record<string, string> = Object.fromEntries(
     clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c.name])) ?? []
   )
@@ -537,16 +540,19 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                 <td className="cell-client">
                   {portalClients ? (
                     (() => {
+                      const cl = clientByIP[r.client]
                       const targetVal = ipToClientId[r.client] ?? r.client
                       const isActive = clientFilter === targetVal || clientFilter === r.client
+                      const label = names[r.client] ?? r.client
+                      const metaParts = [r.client, cl?.vendor, cl?.mac].filter(Boolean).join(' · ')
                       return (
                         <button
                           type="button"
                           className={`client-pill clickable ${isActive ? 'active' : ''}`}
                           title={
                             isActive
-                              ? `Showing ${names[r.client] ?? r.client} (${r.client}) — click to show all clients`
-                              : `Filter logs by ${names[r.client] ?? r.client} (${r.client})`
+                              ? `Showing ${label} (${metaParts}) — click to show all clients`
+                              : `Filter logs by ${label} (${metaParts})`
                           }
                           onClick={() => {
                             setClientFilter(isActive ? '' : targetVal)
@@ -554,7 +560,10 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                             setPage(1)
                           }}
                         >
-                          {names[r.client] ?? r.client}
+                          <span>{label}</span>
+                          {cl?.vendor && cl.vendor !== 'Private MAC' && (
+                            <span className="client-pill-vendor">{cl.vendor}</span>
+                          )}
                         </button>
                       )
                     })()

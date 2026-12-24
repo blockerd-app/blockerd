@@ -97,6 +97,21 @@ func (l *Local) Config() Config {
 
 func (l *Local) Records() []Record { return l.table.List() }
 
+// ReverseIP returns the first static Local DNS hostname pointing to ip, or "".
+func (l *Local) ReverseIP(ip string) string {
+	if l == nil {
+		return ""
+	}
+	arpa, err := dns.ReverseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return ""
+	}
+	if names := l.table.Reverse(normName(arpa)); len(names) > 0 {
+		return names[0]
+	}
+	return ""
+}
+
 // Inspection describes how Local DNS would handle a given domain without performing
 // network I/O or mutating state.
 type Inspection struct {

@@ -139,6 +139,10 @@ func mdnsMatch(answer []dns.RR, name string, qtype uint16) mdnsResult {
 			if qtype == dns.TypeAAAA {
 				res.rrs = append(res.rrs, capTTL(v))
 			}
+		case *dns.PTR:
+			if qtype == dns.TypePTR {
+				res.rrs = append(res.rrs, capTTL(v))
+			}
 		case *dns.NSEC:
 			has := false
 			for _, t := range v.TypeBitMap {
@@ -194,4 +198,26 @@ func LookupMDNS(ctx context.Context, host string, timeout time.Duration) []net.I
 		}
 	}
 	return ips
+}
+
+// LookupMDNSPTR performs an RFC 6762 legacy unicast reverse PTR lookup for an IP
+// address against 224.0.0.251:5353, returning the first discovered hostname (without
+// trailing dot) or "" if no responder answered within timeout.
+func LookupMDNSPTR(ctx context.Context, ip string, timeout time.Duration) string {
+	arpa, err := dns.ReverseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return ""
+	}
+	if timeout <= 0 {
+		timeout = 700 * time.Millisecond
+	}
+	res := mdnsLookup(ctx, normName(arpa), dns.TypePTR, timeout)
+	for _, rr := range res.rrs {
+		if ptr, ok := rr.(*dns.PTR); ok {
+			if name := strings.TrimSuffix(strings.TrimSpace(ptr.Ptr), "."); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }

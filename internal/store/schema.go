@@ -47,7 +47,11 @@ CREATE TABLE IF NOT EXISTS clients(
   name TEXT NOT NULL,
   auto INTEGER NOT NULL DEFAULT 0,
   last_seen BIGINT NOT NULL DEFAULT 0,
-  revoked INTEGER NOT NULL DEFAULT 0
+  revoked INTEGER NOT NULL DEFAULT 0,
+  mac TEXT NOT NULL DEFAULT '',
+  vendor TEXT NOT NULL DEFAULT '',
+  hostname TEXT NOT NULL DEFAULT '',
+  device_type TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS client_ips(
@@ -166,6 +170,18 @@ func migratePostgres(db *sqlDB) error {
 		return err
 	}
 	if err := ensureColumnPostgres(db.Raw(), "clients", "revoked", `INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := ensureColumnPostgres(db.Raw(), "clients", "mac", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumnPostgres(db.Raw(), "clients", "vendor", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumnPostgres(db.Raw(), "clients", "hostname", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := ensureColumnPostgres(db.Raw(), "clients", "device_type", `TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
 

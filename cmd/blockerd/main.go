@@ -23,6 +23,7 @@ import (
 	"github.com/grandcat/zeroconf"
 	"github.com/blockerd-app/blockerd/internal/api"
 	"github.com/blockerd-app/blockerd/internal/blocklist"
+	"github.com/blockerd-app/blockerd/internal/discovery"
 	"github.com/blockerd-app/blockerd/internal/dns"
 	"github.com/blockerd-app/blockerd/internal/ext"
 	"github.com/blockerd-app/blockerd/internal/localdns"
@@ -365,10 +366,21 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		log.Printf("local dns init warning: %v", err)
 	}
 	localDNS.SetIsSelf(selfMatcher.IsSelf)
+	discoverer := &discovery.Discoverer{
+		Store:          st,
+		LocalDNS:       localDNS,
+		IsSelfUpstream: selfMatcher.IsSelf,
+		OnChange: func() {
+			bumpLocalPolicy()
+		},
+	}
+	st.OnNewClient = discoverer.TriggerAsync
 	localDNS.SetOnChange(func() {
 		cache.Flush()
 		bumpLocalPolicy()
+		discoverer.TriggerAsync()
 	})
+	go discoverer.Run(ctx, 5*time.Minute)
 
 	var syncThreatCheck func(domain, qtype, client string) bool
 	if extRT != nil {
@@ -610,6 +622,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		Mgr:              mgr,
 		DNS:              handler,
 		LocalDNS:         localDNS,
+		Discoverer:       discoverer,
 		DefaultUpstreams:  defaultUps,
 		DefaultRetainDays: *listDays,
 		Cache:             cache,
