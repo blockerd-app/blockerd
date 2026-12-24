@@ -30,6 +30,16 @@ export type ImportResult = {
   };
   clients: { matched: number; created: number };
 };
+export type MigrateImportResult = ImportResult & {
+  source: string;
+  source_label: string;
+  local_records: {
+    added: number;
+    existing: number;
+    invalid: { domain: string; error: string }[];
+  };
+  warnings: string[];
+};
 export type Bucket = { t: number; total: number; blocked: number };
 export type Query = {
   time: string;
@@ -563,6 +573,21 @@ export const api = {
   },
   importDoc: (text: string, dryRun: boolean) =>
     req<ImportResult>(`/api/import${dryRun ? "?dry_run=1" : ""}`, { method: "POST", body: text }),
+  importMigrate: async (file: File, dryRun: boolean): Promise<MigrateImportResult> => {
+    const t = token();
+    const form = new FormData();
+    form.append("file", file);
+    const r = await fetch(`/api/import/migrate${dryRun ? "?dry_run=1" : ""}`, {
+      method: "POST",
+      headers: t ? { Authorization: `Bearer ${t}` } : {},
+      body: form,
+    });
+    if (!r.ok) {
+      const msg = await r.text();
+      throw new Error(msg || r.statusText);
+    }
+    return r.json();
+  },
   cacheInfo: (p: { search?: string; type?: string; sort?: string; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams();
     if (p.search) qs.set("search", p.search);

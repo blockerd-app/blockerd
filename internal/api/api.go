@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/stats/clients", s.viewer(s.clientStats))
 	mux.HandleFunc("GET /api/export", s.admin(s.exportData))
 	mux.HandleFunc("POST /api/import", s.admin(s.importData))
+	mux.HandleFunc("POST /api/import/migrate", s.admin(s.importMigrate))
 	mux.HandleFunc("GET /api/timeline", s.viewer(s.timeline))
 	mux.HandleFunc("GET /api/queries", s.queries)
 	mux.HandleFunc("DELETE /api/queries", s.admin(s.deleteQueries))

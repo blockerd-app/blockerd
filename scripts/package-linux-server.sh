@@ -5,6 +5,16 @@ VERSION="${VERSION:-$(tr -d '[:space:]' < "$(dirname "$0")/../VERSION" 2>/dev/nu
 ARCHES="${ARCHES:-amd64 arm64}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${OUT_DIR:-$REPO_ROOT/build.noindex/linux-server}"
+if [ -f "$REPO_ROOT/.env" ]; then
+    while IFS='=' read -r k v; do
+        [[ -z "$k" || "$k" == \#* ]] && continue
+        k="$(echo "$k" | tr -d '[:space:]')"
+        v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
+        if [ -z "${!k:-}" ]; then
+            export "$k=$v"
+        fi
+    done < "$REPO_ROOT/.env"
+fi
 if [ -z "${EDITION:-}" ]; then
     if [ -f "$REPO_ROOT/pro/plugin.go" ]; then EDITION=pro; else EDITION=community; fi
 fi
@@ -17,6 +27,9 @@ else
 fi
 
 echo "=== Packaging Blocker DNS Server v${VERSION} (${EDITION}) for Linux (${ARCHES}) ==="
+if [ "$EDITION" = "pro" ]; then
+    echo "  License config: server=${BLOCKER_LICENSE_SERVER:-<none>} pubkey=$([ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && echo set || echo '<none>')"
+fi
 
 # 1. Build embedded Web Console once (shared across all server arches)
 echo "[1/3] Building embedded Web Console (web/dist)..."

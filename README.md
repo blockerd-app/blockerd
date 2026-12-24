@@ -21,12 +21,19 @@ BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedde
 - **Domain Debugger ("Why was this blocked / allowed?"):** Trace any domain or URL through every stage of the DNS pipeline (Local DNS, Pause status, Canary, Custom Allow/Deny Rules, Active Schedules, Blocked Apps, Content Categories, Blocklist Feeds, SafeSearch, and DNS Cache + optional live upstream probe) — available in **Filtering → Domain Debugger** and 1-click from every Query Log row.
 - **100% Permissive MIT Blocklists & Curated Categories:** One-click category feeds (Ads, Trackers, Malware, Gambling, Adult, Social, Gaming, Streaming, DoH Bypass) plus custom host-list subscriptions and wildcard/regex allow & deny rules (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
 - **Live DNS Cache Inspector:** Dedicated **Settings → DNS Cache** dashboard showing cache utilization, hit rate, freshness (`fresh` / `prefetch` / `stale`), top cache-hit domains, live TTL countdowns, and 1-click per-record or full-cache eviction.
-- **Per-Client Controls:** Automatic device discovery, per-client pause/resume, per-client category toggles, and per-client allow/deny overrides.
+- **Per-Client Controls & Auto-Discovery:** Automatic LAN hostname, MAC address, and IEEE OUI device-vendor discovery (via Local DNS, mDNS reverse PTR, router PTR, and ARP/neighbor tables with randomized Private MAC detection), smart device icons, per-client pause/resume, per-client category toggles, and per-client allow/deny overrides.
+- **1-Click Pi-hole & AdGuard Home Importer:** Drag-and-drop migration in **Settings → Backup & Restore** supporting Pi-hole v5 Teleporter (`.tar.gz`), Pi-hole v6 Teleporter (`.zip` with `gravity.db` + `pihole.toml`), `custom.list`, and `AdGuardHome.yaml` with automatic dry-run preview before merging blocklists, allow/deny rules, Local DNS records, and named clients.
 - **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, wildcard, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
 - **Real-Time Query Inspection & Retention:** Live SSE query stream, per-client filter, upstream/DoH/answer tooltips, configurable auto-retention, instant date-range or full log clearing, and paginated lists with customizable rows-per-page.
 - **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
 - **High Availability Sync:** Primary/Replica config, rules, blocklists, and Local DNS synchronization across redundant DNS servers.
-- **Cross-Platform:** Native macOS SwiftUI app with transparent `pf` port-53 interception & corporate VPN split-DNS loopback support (`macos/`), headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
+- **Cross-Platform:** Native macOS SwiftUI app (`macos/`) with transparent `pf` port-53 interception (catches even apps with hardcoded `8.8.8.8:53` / `1.1.1.1:53` DNS and routes them locally or to your home BlockerD server) & corporate VPN split-DNS loopback support, headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
+
+### Why Install the Native macOS App (`BlockerD.app`) — Even with a Home Server?
+- **Catches Hardcoded DNS (`8.8.8.8:53` / `1.1.1.1:53`):** Router DHCP DNS only covers apps that obey OS DNS settings. `BlockerD.app` uses macOS `pf` transparent port-53 redirection to intercept *all* outbound DNS — including hardcoded resolvers — and route it through your local engine or remote LAN BlockerD server (e.g., Raspberry Pi).
+- **Protected Anywhere:** Keep the exact same ad & tracker blocking on hotel, airport, and coffee-shop Wi-Fi away from home.
+- **Corporate Split-VPN Safe:** Automatically tracks `/etc/resolver/*` and WireGuard / corporate VPN loopback resolvers so internal company domains never break.
+- **Zero-Friction Controls:** Menu-bar live status, 1-click pause, and Bonjour auto-discovery of LAN BlockerD servers.
 
 ---
 
@@ -41,7 +48,8 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | 1-Click App / Service Blocking & DNS SafeSearch / YouTube Restricted Mode | Yes | Yes |
 | Client Groups & Time-Based Bedtime / Focus Schedules | Yes | Yes |
 | Domain Debugger & Live DNS Cache Inspector | Yes | Yes |
-| Per-Client Rules, Categories & Pause Controls | Yes | Yes |
+| Per-Client Rules, Categories, Pause & Auto-Discovery (Hostname/MAC/Vendor) | Yes | Yes |
+| 1-Click Pi-hole (v5/v6) & AdGuard Home Importer | Yes | Yes |
 | Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
 | Query Inspection Log, Client Filter, Retention & Cleanup | Yes | Yes |
 | SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |
