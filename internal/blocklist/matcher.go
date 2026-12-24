@@ -21,11 +21,12 @@ type GravityLookup interface {
 type Rules struct {
 	Block, Allow     map[string]struct{}
 	BlockRe, AllowRe []*regexp.Regexp
-	BlockAll         bool    // true during an active "block_all" (internet bedtime) schedule
-	GravitySize      int     // domains stored in gravity, for display only
-	GlobalListIDs    []int64 // enabled global lists + global categories
-	HasScopedLists   bool    // true when at least one client-scoped category/group/schedule list is active
-	ExtraListIDs     []int64 // per-client: additional category list IDs for this client
+	BlockAll         bool              // true during an active "block_all" (internet bedtime) schedule
+	SafeSearch       map[string]string // domain -> SafeSearch CNAME target (e.g. "www.google.com" -> "forcesafesearch.google.com")
+	GravitySize      int               // domains stored in gravity, for display only
+	GlobalListIDs    []int64           // enabled global lists + global categories
+	HasScopedLists   bool              // true when at least one client-scoped category/group/schedule list is active
+	ExtraListIDs     []int64           // per-client: additional category list IDs for this client
 	Clients          map[string]*Rules
 }
 
@@ -188,6 +189,7 @@ func (m *Matcher) AddBlock(names ...string) {
 				BlockRe:        old.BlockRe,
 				AllowRe:        old.AllowRe,
 				BlockAll:       old.BlockAll,
+				SafeSearch:     old.SafeSearch,
 				GravitySize:    old.GravitySize,
 				GlobalListIDs:  old.GlobalListIDs,
 				HasScopedLists: old.HasScopedLists,
@@ -581,6 +583,36 @@ func suffixes(name string) []string {
 func (m *Matcher) ClientOf(ip string) string {
 	if p := m.ips.Load(); p != nil {
 		return (*p)[ip]
+	}
+	return ""
+}
+
+// SafeSearchTarget returns the SafeSearch/Restricted Mode CNAME target for (name, ip),
+// or "" if no SafeSearch policy applies (or if blocking is paused globally/for this client).
+func (m *Matcher) SafeSearchTarget(name, ip string) string {
+	if !m.enabled.Load() {
+		return ""
+	}
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	cid := ""
+	if p := m.ips.Load(); p != nil {
+		cid = (*p)[ip]
+	}
+	if cid != "" && m.npaused.Load() > 0 {
+		if _, paused := m.ClientPause(cid); paused {
+			return ""
+		}
+	}
+	s := m.snap.Load()
+	if cr := s.Clients[cid]; cr != nil && len(cr.SafeSearch) > 0 {
+		if target, ok := cr.SafeSearch[name]; ok && target != "" {
+			return target
+		}
+	}
+	if len(s.SafeSearch) > 0 {
+		if target, ok := s.SafeSearch[name]; ok && target != "" {
+			return target
+		}
 	}
 	return ""
 }

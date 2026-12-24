@@ -397,6 +397,87 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 			addRule(ensureClientRules(cid), ru.Kind, norm, typ, re)
 		}
 	}
+
+	// Helper to expand (GroupIDs + ClientIDs) into deduplicated member client IDs.
+	expandTargets := func(groupIDs, clientIDs []string) []string {
+		seen := map[string]bool{}
+		var out []string
+		for _, cid := range clientIDs {
+			if cid != "" && !seen[cid] {
+				seen[cid] = true
+				out = append(out, cid)
+			}
+		}
+		for _, gid := range groupIDs {
+			if g, ok := groupByID[gid]; ok {
+				for _, cid := range g.Clients {
+					if cid != "" && !seen[cid] {
+						seen[cid] = true
+						out = append(out, cid)
+					}
+				}
+			}
+		}
+		return out
+	}
+
+	// Apply 1-click App / Service blocks (exact domains compiled straight into r.Block / cr.Block).
+	if svcPolicies, err := m.Store.ServicePolicies(); err == nil {
+		for _, sp := range svcPolicies {
+			if !sp.Enabled {
+				continue
+			}
+			def, ok := ServiceByID(sp.ID)
+			if !ok {
+				continue
+			}
+			if sp.Global {
+				for _, d := range def.Domains {
+					r.Block[d] = struct{}{}
+				}
+				continue
+			}
+			for _, cid := range expandTargets(sp.GroupIDs, sp.ClientIDs) {
+				cr := ensureClientRules(cid)
+				for _, d := range def.Domains {
+					cr.Block[d] = struct{}{}
+				}
+			}
+		}
+	}
+
+	// Apply SafeSearch & Restricted Mode CNAME rewrite rules.
+	if ssPolicies, err := m.Store.SafeSearchPolicies(); err == nil {
+		for _, sp := range ssPolicies {
+			if !sp.Enabled {
+				continue
+			}
+			def, ok := SafeSearchByID(sp.ID)
+			if !ok {
+				continue
+			}
+			target := def.TargetFor(sp.Mode)
+			if sp.Global {
+				if r.SafeSearch == nil {
+					r.SafeSearch = make(map[string]string, len(def.Domains))
+				}
+				for _, d := range def.Domains {
+					r.SafeSearch[d] = target
+				}
+				continue
+			}
+			for _, cid := range expandTargets(sp.GroupIDs, sp.ClientIDs) {
+				cr := ensureClientRules(cid)
+				if cr.SafeSearch == nil {
+					cr.SafeSearch = make(map[string]string, len(def.Domains))
+				}
+				for _, d := range def.Domains {
+					cr.SafeSearch[d] = target
+				}
+			}
+		}
+	}
+
 	m.SyncClients()
 	m.Matcher.Swap(r)
 	m.lastSchedSig = activeScheduleSig(schedules)

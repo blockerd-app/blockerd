@@ -34,6 +34,10 @@ type Matcher interface {
 	Check(domain, client string) bool
 }
 
+type safeSearchMatcher interface {
+	SafeSearchTarget(domain, client string) string
+}
+
 type resolveResult struct {
 	resp    *mdns.Msg
 	up      string
@@ -307,6 +311,34 @@ func (h *Handler) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 		return
 	}
 
+	// SafeSearch & YouTube Restricted Mode DNS enforcement: rewrite matching
+	// search/video hostnames to their official SafeSearch CNAME target.
+	if ssm, ok := h.Matcher.(safeSearchMatcher); ok {
+		if target := ssm.SafeSearchTarget(name, ev.Client); target != "" {
+			if resp, cached, handled := h.resolveSafeSearch(r, q, target); handled {
+				ev.Upstream = "safesearch (" + target + ")"
+				ev.Cached = cached
+				via = ev.Upstream
+				if resp == nil {
+					h.metrics.ServFail.Add(1)
+					m := new(mdns.Msg)
+					m.SetRcode(r, mdns.RcodeServerFailure)
+					reply(w, r, m)
+					return
+				}
+				h.metrics.Allowed.Add(1)
+				if cached {
+					h.metrics.Cached.Add(1)
+				} else {
+					h.metrics.UpstreamForwarded.Add(1)
+				}
+				ev.Answer = extractAnswer(resp)
+				reply(w, r, resp)
+				return
+			}
+		}
+	}
+
 	// Look up per-domain resolvers before reading cache so that a TTL refresh
 	// (e.g. WireGuard connect/disconnect or /etc/resolver/* change) can evict
 	// stale cache entries before we serve them.
@@ -391,6 +423,80 @@ func (h *Handler) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 	h.metrics.Coalesced.Add(1)
 	via = "coalesced " + res.up
 	reply(w, r, resp)
+}
+
+// resolveSafeSearch answers a query for a SafeSearch-enforced domain by returning
+// a CNAME to target plus the resolved A/AAAA records of target. For HTTPS/SVCB it
+// returns empty NOERROR so browsers follow the A/AAAA SafeSearch CNAME rather than
+// bypassing via HTTPS service binding records.
+func (h *Handler) resolveSafeSearch(r *mdns.Msg, q mdns.Question, target string) (*mdns.Msg, bool, bool) {
+	targetFQDN := mdns.Fqdn(target)
+	cnameRR := &mdns.CNAME{
+		Hdr:    mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeCNAME, Class: mdns.ClassINET, Ttl: 300},
+		Target: targetFQDN,
+	}
+	switch q.Qtype {
+	case mdns.TypeHTTPS, mdns.TypeSVCB:
+		m := new(mdns.Msg)
+		m.SetReply(r)
+		m.RecursionAvailable = true
+		return m, true, true
+	case mdns.TypeCNAME:
+		m := new(mdns.Msg)
+		m.SetReply(r)
+		m.RecursionAvailable = true
+		m.Answer = []mdns.RR{cnameRR}
+		return m, true, true
+	case mdns.TypeA, mdns.TypeAAAA:
+		targetKey := target + "|" + strconv.Itoa(int(q.Qtype)) + "|" + strconv.Itoa(int(q.Qclass))
+		var upResp *mdns.Msg
+		cached := false
+		if h.Cache != nil {
+			if c, st := h.Cache.Get(targetKey); c != nil {
+				upResp = c
+				cached = true
+				if st == Prefetch || st == Stale {
+					tReq := new(mdns.Msg)
+					tReq.SetQuestion(targetFQDN, q.Qtype)
+					tReq.RecursionDesired = true
+					h.refreshAsync(targetKey, tReq)
+				}
+			}
+		}
+		if upResp == nil {
+			tReq := new(mdns.Msg)
+			tReq.SetQuestion(targetFQDN, q.Qtype)
+			tReq.RecursionDesired = true
+			res, _ := h.flight.Do("ss|"+targetKey, func() resolveResult {
+				release, ok := h.acquireUpstreamSlot()
+				if !ok {
+					return resolveResult{}
+				}
+				defer release()
+				resp, up, noCache := h.resolveWith(tReq, nil)
+				return resolveResult{resp: resp, up: up, noCache: noCache}
+			})
+			upResp = res.resp
+			if upResp != nil && !res.noCache && h.Cache != nil {
+				h.enqueueJob(&CacheWriteJob{Cache: h.Cache, Key: targetKey, Msg: upResp.Copy()})
+			}
+		}
+		if upResp == nil {
+			return nil, false, true
+		}
+		m := new(mdns.Msg)
+		m.SetReply(r)
+		m.RecursionAvailable = true
+		m.Rcode = upResp.Rcode
+		m.Answer = make([]mdns.RR, 0, 1+len(upResp.Answer))
+		m.Answer = append(m.Answer, cnameRR)
+		for _, rr := range upResp.Answer {
+			m.Answer = append(m.Answer, mdns.Copy(rr))
+		}
+		return m, cached, true
+	default:
+		return nil, false, false
+	}
 }
 
 // refreshAsync re-resolves a name in the background (one refresh per key at a time).

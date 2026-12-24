@@ -15,14 +15,18 @@ BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedde
 
 ## Features (Community Edition — Open Source)
 
-- **Sub-Millisecond DNS Sinkhole:** High-concurrency UDP, TCP, and RFC 8484 DNS-over-HTTPS (DoH) server with singleflight deduplication, hedged upstream racing, LRU cache, and loop protection.
-- **100% Permissive MIT Blocklists & Categories:** One-click curated category feeds (Ads, Trackers, Malware, Gambling, Adult, Social, Gaming, Streaming, DoH Bypass) plus custom host-list subscriptions and regex/wildcard allow & deny rules (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+- **Sub-Millisecond DNS Sinkhole:** High-concurrency UDP, TCP, and RFC 8484 DNS-over-HTTPS (DoH) server with singleflight deduplication, hedged upstream racing, sharded TTL cache (with RFC 8767 serve-stale & background prefetch), and loop protection.
+- **1-Click App / Service Blocking & SafeSearch Enforcement:** Block 21 popular apps & platforms in one click (*TikTok*, *YouTube*, *Instagram*, *Roblox*, *Discord*, *Netflix*, *ChatGPT*, etc.) and enforce DNS-level **Google SafeSearch**, **YouTube Restricted Mode** (Strict / Moderate), **Bing**, **DuckDuckGo**, and **Pixabay** SafeSearch (including `HTTPS`/`SVCB` bypass protection) globally or per Group/Device.
+- **Client Groups & Time-Based Schedules (Bedtime & Focus Profiles):** Organize devices into color-coded groups (*Kids*, *Work*, *IoT*, *Guest*) with shared always-on categories, and schedule overnight **Internet Bedtime**, **Focus Mode**, or timed category/domain blocks with automatic DNS cache flushes at window boundaries.
+- **Domain Debugger ("Why was this blocked / allowed?"):** Trace any domain or URL through every stage of the DNS pipeline (Local DNS, Pause status, Canary, Custom Allow/Deny Rules, Active Schedules, Blocked Apps, Content Categories, Blocklist Feeds, SafeSearch, and DNS Cache + optional live upstream probe) — available in **Filtering → Domain Debugger** and 1-click from every Query Log row.
+- **100% Permissive MIT Blocklists & Curated Categories:** One-click category feeds (Ads, Trackers, Malware, Gambling, Adult, Social, Gaming, Streaming, DoH Bypass) plus custom host-list subscriptions and wildcard/regex allow & deny rules (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+- **Live DNS Cache Inspector:** Dedicated **Settings → DNS Cache** dashboard showing cache utilization, hit rate, freshness (`fresh` / `prefetch` / `stale`), top cache-hit domains, live TTL countdowns, and 1-click per-record or full-cache eviction.
 - **Per-Client Controls:** Automatic device discovery, per-client pause/resume, per-client category toggles, and per-client allow/deny overrides.
-- **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, `TXT`, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
-- **Real-Time Query Inspection & Retention:** Live SSE query stream, upstream/DoH/answer inspection tooltips, configurable auto-retention, and instant date-range or full log clearing.
+- **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, wildcard, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
+- **Real-Time Query Inspection & Retention:** Live SSE query stream, per-client filter, upstream/DoH/answer tooltips, configurable auto-retention, instant date-range or full log clearing, and paginated lists with customizable rows-per-page.
 - **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
 - **High Availability Sync:** Primary/Replica config, rules, blocklists, and Local DNS synchronization across redundant DNS servers.
-- **Cross-Platform:** Native macOS SwiftUI app with transparent `pf` port-53 interception (`macos/`), headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
+- **Cross-Platform:** Native macOS SwiftUI app with transparent `pf` port-53 interception & corporate VPN split-DNS loopback support (`macos/`), headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
 
 ---
 
@@ -34,12 +38,15 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | --- | :---: | :---: |
 | DNS Ad & Tracker Sinkhole (UDP / TCP / DoH) | Yes | Yes |
 | Curated Categories, Custom Lists & Regex Rules | Yes | Yes |
+| 1-Click App / Service Blocking & DNS SafeSearch / YouTube Restricted Mode | Yes | Yes |
+| Client Groups & Time-Based Bedtime / Focus Schedules | Yes | Yes |
+| Domain Debugger & Live DNS Cache Inspector | Yes | Yes |
 | Per-Client Rules, Categories & Pause Controls | Yes | Yes |
 | Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
-| Query Inspection Log, Retention & Cleanup | Yes | Yes |
+| Query Inspection Log, Client Filter, Retention & Cleanup | Yes | Yes |
 | SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |
 | Primary / Replica High Availability Sync | Yes | Yes |
-| Native macOS App & Linux / Pi / Docker Packages | Yes | Yes |
+| Native macOS App (incl. Corporate VPN Split-DNS) & Linux / Pi / Docker Packages | Yes | Yes |
 | Layer-1 Local AI Threat Intel (DGA, Tunneling, Phishing) | — | Pro |
 | Layer-2 LLM Domain Explainer & Security Digest (BYO LLM / Ollama) | — | Pro |
 | Enterprise Admin Portal SSO (OIDC & SAML 2.0 + RBAC) | — | Pro |

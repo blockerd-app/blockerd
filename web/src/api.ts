@@ -193,6 +193,32 @@ export type CategoryUpdate = {
   global?: boolean;
   clients?: string[];
 };
+export type BlockedService = {
+  id: string;
+  name: string;
+  group: string;
+  description: string;
+  domains: string[];
+  enabled: boolean;
+  global: boolean;
+  group_ids: string[];
+  client_ids: string[];
+};
+export type SafeSearchEngine = {
+  id: string;
+  name: string;
+  description: string;
+  supports_modes: boolean;
+  target: string;
+  target_strict: string;
+  target_moderate?: string;
+  domains: string[];
+  enabled: boolean;
+  mode: "strict" | "moderate" | string;
+  global: boolean;
+  group_ids: string[];
+  client_ids: string[];
+};
 export type UpstreamsConfig = {
   upstreams: string[];
   system: string[];
@@ -487,6 +513,16 @@ export const api = {
   setCategory: (id: string, body: CategoryUpdate) =>
     req<Category>(`/api/categories/${encodeURIComponent(id)}`, send("PUT", body)),
   refreshCategories: () => req<void>("/api/categories/refresh", send("POST")),
+  services: () => req<BlockedService[]>("/api/services"),
+  setService: (
+    id: string,
+    body: { enabled?: boolean; global?: boolean; group_ids?: string[]; client_ids?: string[] },
+  ) => req<BlockedService>(`/api/services/${encodeURIComponent(id)}`, send("PUT", body)),
+  safeSearch: () => req<SafeSearchEngine[]>("/api/safesearch"),
+  setSafeSearch: (
+    id: string,
+    body: { enabled?: boolean; mode?: string; global?: boolean; group_ids?: string[]; client_ids?: string[] },
+  ) => req<SafeSearchEngine>(`/api/safesearch/${encodeURIComponent(id)}`, send("PUT", body)),
   rules: () => req<Rule[]>("/api/rules"),
   addRule: (r: NewRule) => req<{ id: number }>("/api/rules", send("POST", r)),
   patchRule: (id: number, b: { global?: boolean; add?: string[]; remove?: string[] }) =>

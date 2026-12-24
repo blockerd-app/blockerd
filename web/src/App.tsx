@@ -9,6 +9,7 @@ import Lists from './pages/Lists'
 import Clients from './pages/Clients'
 import Rules from './pages/Rules'
 import Schedules from './pages/Schedules'
+import AppsSafeSearch from './pages/AppsSafeSearch'
 import DomainDebugger from './pages/DomainDebugger'
 import Upstreams from './pages/Upstreams'
 import LocalDNS from './pages/LocalDNS'
@@ -49,6 +50,7 @@ import {
   Globe,
   Database,
   SearchCode,
+  Smartphone,
 } from 'lucide-react'
 
 const PAUSES: [string, number][] = [
@@ -72,6 +74,7 @@ const ADMIN_TABS = [
 
 const FILTERING_SUBTABS = [
   { id: 'Categories', label: 'Categories', desc: 'One-click content feeds', icon: Layers },
+  { id: 'Apps & safesearch', label: 'Apps & SafeSearch', desc: '1-click app blocks & SafeSearch', icon: Smartphone },
   { id: 'Blocklists', label: 'Blocklists', desc: 'Host list subscriptions', icon: ShieldAlert },
   { id: 'Allow & deny', label: 'Allow & Deny', desc: 'Custom domain rules', icon: SlidersHorizontal },
   { id: 'Schedules', label: 'Schedules', desc: 'Bedtime & focus profiles', icon: Clock },
@@ -706,6 +709,9 @@ export default function App() {
 
           {tab === 'Filtering' && filteringSub === 'Categories' && (
             <Categories standalone={standalone} readOnly={readOnly} />
+          )}
+          {tab === 'Filtering' && filteringSub === 'Apps & safesearch' && (
+            <AppsSafeSearch standalone={standalone} readOnly={readOnly} />
           )}
           {tab === 'Filtering' && filteringSub === 'Blocklists' && <Lists readOnly={readOnly} />}
           {tab === 'Filtering' && filteringSub === 'Allow & deny' && (

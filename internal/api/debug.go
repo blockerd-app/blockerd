@@ -499,6 +499,69 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// 5b. 1-Click Blocked Apps & Services.
+	policyScopeApplies := func(global bool, groupIDs, clientIDs []string) (bool, string) {
+		if global {
+			return true, "All devices"
+		}
+		if clientID != "" && slices.Contains(clientIDs, clientID) {
+			return true, "Client: " + clientName
+		}
+		for _, gid := range groupIDs {
+			if gName, ok := clientGroupIDs[gid]; ok {
+				return true, "Group: " + gName
+			}
+		}
+		return false, ""
+	}
+	var serviceMatches []debugRuleMatch
+	if svcPolicies, err := s.Store.ServicePolicies(); err == nil {
+		for _, sp := range svcPolicies {
+			if !sp.Enabled {
+				continue
+			}
+			ok, scope := policyScopeApplies(sp.Global, sp.GroupIDs, sp.ClientIDs)
+			if !ok {
+				continue
+			}
+			def, exists := blocklist.ServiceByID(sp.ID)
+			if !exists {
+				continue
+			}
+			for _, d := range def.Domains {
+				if domain == d || strings.HasSuffix(domain, "."+d) {
+					serviceMatches = append(serviceMatches, debugRuleMatch{
+						Pattern:   def.Name,
+						Type:      "App / Service",
+						Scope:     scope,
+						MatchedOn: d,
+					})
+					break
+				}
+			}
+		}
+	}
+	if len(serviceMatches) > 0 {
+		first := serviceMatches[0]
+		detail := fmt.Sprintf("Blocked by app/service %q (%s, matched %s)", first.Pattern, first.Scope, first.MatchedOn)
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:       "services",
+			Label:       "Blocked Apps & Services",
+			Status:      "block",
+			Overridden:  decided,
+			Detail:      detail,
+			RuleMatches: serviceMatches,
+		})
+		setDecision("blocked", "service", detail)
+	} else {
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:  "services",
+			Label:  "Blocked Apps & Services",
+			Status: "pass",
+			Detail: "No 1-click app/service block matched",
+		})
+	}
+
 	// 6 & 7. Content Categories & Blocklist Subscriptions (from Gravity).
 	var catMatches []debugCategoryMatch
 	var listMatches []debugListMatch
@@ -659,6 +722,53 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// 8b. SafeSearch & Restricted Mode Enforcement.
+	var safeMatches []debugRuleMatch
+	if ssPolicies, err := s.Store.SafeSearchPolicies(); err == nil {
+		for _, sp := range ssPolicies {
+			if !sp.Enabled {
+				continue
+			}
+			ok, scope := policyScopeApplies(sp.Global, sp.GroupIDs, sp.ClientIDs)
+			if !ok {
+				continue
+			}
+			def, exists := blocklist.SafeSearchByID(sp.ID)
+			if !exists {
+				continue
+			}
+			if slices.Contains(def.Domains, domain) {
+				target := def.TargetFor(sp.Mode)
+				safeMatches = append(safeMatches, debugRuleMatch{
+					Pattern:   def.Name + " → " + target,
+					Type:      "SafeSearch",
+					Scope:     scope,
+					MatchedOn: domain,
+				})
+			}
+		}
+	}
+	if len(safeMatches) > 0 {
+		first := safeMatches[0]
+		detail := fmt.Sprintf("Rewritten by %s (%s)", first.Pattern, first.Scope)
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:       "safesearch",
+			Label:       "SafeSearch & Restricted Mode",
+			Status:      "local",
+			Overridden:  decided,
+			Detail:      detail,
+			RuleMatches: safeMatches,
+		})
+		setDecision("local", "safesearch", detail)
+	} else {
+		resp.Steps = append(resp.Steps, debugStep{
+			Stage:  "safesearch",
+			Label:  "SafeSearch & Restricted Mode",
+			Status: "pass",
+			Detail: "No SafeSearch or Restricted Mode rewrite matched",
+		})
+	}
+
 	// 9. Dynamic LAN DNS (mDNS / conditional forwarding / single-label guard).
 	if localInsp.Matched && localInsp.Dynamic {
 		resp.Steps = append(resp.Steps, debugStep{
@@ -734,7 +844,7 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		resp.Summary = "Allowed — no blocking rules, categories, or blocklist feeds matched"
 	} else if resp.DecidedBy == "allow_rule" {
 		// Enrich summary if the allow rule explicitly overrode blocking matches.
-		overriddenBlocks := len(activeSchedMatches) + len(denyMatches) + activeCatCount + len(listMatches)
+		overriddenBlocks := len(activeSchedMatches) + len(denyMatches) + len(serviceMatches) + activeCatCount + len(listMatches)
 		if overriddenBlocks > 0 {
 			resp.Summary = fmt.Sprintf("Allowed by custom allow rule %q (overrides %d blocking %s)",
 				allowMatches[0].Pattern, overriddenBlocks, pluralWord(overriddenBlocks, "match", "matches"))
