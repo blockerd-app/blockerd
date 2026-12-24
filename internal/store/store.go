@@ -48,7 +48,9 @@ type Store struct {
 	known map[string]bool // client IPs already registered
 
 	// OnNewClient is invoked asynchronously when a brand-new client IP is first seen.
-	OnNewClient func()
+	OnNewClient   func()
+	OnNewClientIP func(ip string)
+	OnThreatEvent func(e ThreatEvent)
 
 	countCap int // how far Page counts *filtered* matches
 }

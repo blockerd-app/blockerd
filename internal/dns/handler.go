@@ -57,7 +57,8 @@ type Handler struct {
 	RateLimiter          *RateLimiter // optional per-client token-bucket DNS RRL; nil = off
 	MaxUpstreamInflight  int          // max concurrent upstream cache-miss resolutions (0 = unlimited)
 	OnQuery              func(model.Query)
-	SlowMs               int         // log queries slower than this many ms (0 = off)
+	OnUpstreamFail       func(domain string) // optional callback invoked when all upstreams fail (SERVFAIL)
+	SlowMs               int                 // log queries slower than this many ms (0 = off)
 	WorkerPool           *WorkerPool // optional custom worker pool for async cache and log writes
 
 	poolInit       sync.Once
@@ -320,6 +321,9 @@ func (h *Handler) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 				ev.Cached = cached
 				via = ev.Upstream
 				if resp == nil {
+					if h.OnUpstreamFail != nil {
+						h.OnUpstreamFail(name)
+					}
 					h.metrics.ServFail.Add(1)
 					m := new(mdns.Msg)
 					m.SetRcode(r, mdns.RcodeServerFailure)

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/grandcat/zeroconf"
+	"github.com/blockerd-app/blockerd/internal/alerts"
 	"github.com/blockerd-app/blockerd/internal/api"
 	"github.com/blockerd-app/blockerd/internal/blocklist"
 	"github.com/blockerd-app/blockerd/internal/discovery"
@@ -367,6 +368,52 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	if err != nil {
 		log.Printf("local dns init warning: %v", err)
 	}
+	alertMgr := alerts.NewManager(st, *name, &http.Client{
+		Timeout:   8 * time.Second,
+		Transport: &http.Transport{DialContext: dialContext, Proxy: http.ProxyFromEnvironment},
+	})
+	alertMgr.Run(ctx)
+	mgr.OnListError = func(listURL, errMsg string) {
+		alertMgr.Notify(alerts.Event{
+			Type:     alerts.EventBlocklistError,
+			Severity: "warning",
+			Title:    "Blocklist Refresh Failed",
+			Message:  fmt.Sprintf("Failed to update blocklist: %s", errMsg),
+			DedupKey: listURL,
+			Details:  map[string]string{"list": listURL, "error": errMsg},
+		})
+	}
+	st.OnNewClientIP = func(ip string) {
+		alertMgr.Notify(alerts.Event{
+			Type:     alerts.EventNewClient,
+			Severity: "info",
+			Title:    "New Client Device Detected",
+			Message:  fmt.Sprintf("A new device (%s) started sending DNS queries to BlockerD.", ip),
+			DedupKey: ip,
+			Details:  map[string]string{"ip": ip},
+		})
+	}
+	st.OnThreatEvent = func(e store.ThreatEvent) {
+		sev := "warning"
+		if e.Score >= 85 || e.Action == "auto_blocked" {
+			sev = "critical"
+		}
+		alertMgr.Notify(alerts.Event{
+			Type:     alerts.EventThreatAlert,
+			Severity: sev,
+			Title:    fmt.Sprintf("Threat Detected (%s · %d/100)", strings.ToUpper(e.Kind), e.Score),
+			Message:  fmt.Sprintf("Domain %s flagged for client %s (%s).", e.Domain, e.Client, e.Action),
+			DedupKey: e.Apex + ":" + e.Kind,
+			Details: map[string]string{
+				"domain": e.Domain,
+				"client": e.Client,
+				"kind":   e.Kind,
+				"score":  fmt.Sprintf("%d/100", e.Score),
+				"action": e.Action,
+			},
+		})
+	}
+
 	localDNS.SetIsSelf(selfMatcher.IsSelf)
 	discoverer := &discovery.Discoverer{
 		Store:          st,
@@ -398,6 +445,16 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		MaxUpstreamInflight:  *maxUpstreamInflight,
 		SlowMs:               *slowMs,
 		WorkerPool:           workerPool,
+		OnUpstreamFail: func(domain string) {
+			alertMgr.Notify(alerts.Event{
+				Type:     alerts.EventUpstreamDown,
+				Severity: "critical",
+				Title:    "Upstream DNS Resolution Failed",
+				Message:  fmt.Sprintf("All configured upstream DNS resolvers failed to answer %s.", domain),
+				DedupKey: "upstream_down",
+				Details:  map[string]string{"domain": domain},
+			})
+		},
 		OnQuery: func(q model.Query) {
 			if qch != nil {
 				select {
@@ -660,6 +717,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		LocalDNS:         localDNS,
 		Discoverer:       discoverer,
 		EncryptedDNS:     encMgr,
+		Alerts:           alertMgr,
 		DefaultUpstreams:  defaultUps,
 		DefaultRetainDays: *listDays,
 		Cache:             cache,

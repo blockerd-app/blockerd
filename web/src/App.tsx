@@ -14,6 +14,7 @@ import DomainDebugger from './pages/DomainDebugger'
 import Upstreams from './pages/Upstreams'
 import LocalDNS from './pages/LocalDNS'
 import EncryptedDNS from './pages/EncryptedDNS'
+import Alerts from './pages/Alerts'
 import CachePanel from './pages/CachePanel'
 import MyRules from './pages/MyRules'
 import Modal from './components/Modal'
@@ -53,6 +54,7 @@ import {
   SearchCode,
   Smartphone,
   Lock,
+  Bell,
 } from 'lucide-react'
 
 const PAUSES: [string, number][] = [
@@ -87,6 +89,7 @@ const SETTINGS_SUBTABS = [
   { id: 'Upstream DNS', label: 'Upstream DNS', desc: 'Resolvers & DoH order', icon: Server },
   { id: 'Local DNS', label: 'Local DNS', desc: 'Custom host records & LAN', icon: Globe },
   { id: 'Encrypted DNS', label: 'Encrypted DNS', desc: 'DoT, DoH & Apple profiles', icon: Lock },
+  { id: 'Alerts', label: 'Alert Webhooks', desc: 'Slack, Discord, ntfy & Gotify', icon: Bell },
   { id: 'DNS cache', label: 'DNS Cache', desc: 'Inspect & purge cached records', icon: Database },
   { id: 'SSO & Access', label: 'SSO & Access', desc: 'OIDC, SAML & roles', icon: KeyRound },
   { id: 'Backup & restore', label: 'Backup & Restore', desc: 'Export & import config', icon: CloudSync },
@@ -732,6 +735,7 @@ export default function App() {
           {tab === 'Settings' && activeSettingsSub === 'Encrypted DNS' && (
             <EncryptedDNS readOnly={readOnly} />
           )}
+          {tab === 'Settings' && activeSettingsSub === 'Alerts' && <Alerts readOnly={readOnly} />}
           {tab === 'Settings' && activeSettingsSub === 'DNS cache' && <CachePanel readOnly={readOnly} />}
           {tab === 'Settings' && activeSettingsSub === 'SSO & Access' && proAvailable && proExt.SSO && admin && !standalone && (
             <proExt.SSO license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />

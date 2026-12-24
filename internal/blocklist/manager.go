@@ -34,9 +34,10 @@ type Manager struct {
 	Client     *http.Client
 	Dir        string // cache dir for downloaded list files
 	Catalog    *Catalog
-	CatalogURL string           // optional remote catalog.json URL
-	OnRefresh  func()           // optional callback invoked after Matcher.Swap (e.g. cache.Flush)
-	Now        func() time.Time // optional clock override for deterministic schedule tests
+	CatalogURL  string                   // optional remote catalog.json URL
+	OnRefresh   func()                   // optional callback invoked after Matcher.Swap (e.g. cache.Flush)
+	OnListError func(url, errMsg string) // optional callback invoked when a blocklist download fails
+	Now         func() time.Time         // optional clock override for deterministic schedule tests
 
 	mu           sync.Mutex
 	catMu        sync.RWMutex
@@ -209,6 +210,9 @@ func (m *Manager) Refresh(ctx context.Context, force bool) error {
 				_ = m.Store.SeedListCount(l.ID, count)
 			} else {
 				_ = m.Store.UpdateListResultWithMeta(l.ID, count, etag, lastMod, errMsg)
+				if errMsg != "" && m.OnListError != nil {
+					m.OnListError(l.URL, errMsg)
+				}
 			}
 		}
 	}

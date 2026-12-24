@@ -56,6 +56,10 @@ func (s *Store) InsertThreatEvent(e ThreatEvent) (int64, error) {
 		 VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 		e.TS, e.Domain, e.Apex, e.Client, e.Kind, e.Score, e.Action, string(reasonsJSON), e.AIVerdict, e.Status,
 	).Scan(&id)
+	if err == nil && s.OnThreatEvent != nil {
+		e.ID = id
+		s.OnThreatEvent(e)
+	}
 	return id, err
 }
 

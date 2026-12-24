@@ -271,6 +271,38 @@ export type LocalDNSConfig = {
   single_label: boolean;
   mdns: boolean;
 };
+export type AlertProvider = "slack" | "discord" | "ntfy" | "gotify" | "generic";
+export type AlertEventType = "blocklist_error" | "upstream_down" | "threat_alert" | "new_client";
+export type AlertWebhook = {
+  id: string;
+  name: string;
+  provider: AlertProvider;
+  url: string;
+  token?: string;
+  has_token?: boolean;
+  enabled: boolean;
+  events: AlertEventType[];
+  created_at?: number;
+  last_sent_at?: number;
+  last_error?: string;
+};
+export type AlertDelivery = {
+  time: number;
+  webhook_id: string;
+  webhook_name: string;
+  provider: string;
+  event: string;
+  title: string;
+  ok: boolean;
+  status_code?: number;
+  error?: string;
+  latency_ms: number;
+};
+export type AlertsListResp = {
+  webhooks: AlertWebhook[];
+  deliveries: AlertDelivery[];
+};
+
 export type EncryptedCertMode = "files" | "pem" | "autocert" | "selfsigned";
 export type EncryptedDNSConfig = {
   hostname: string;
@@ -679,6 +711,17 @@ export const api = {
   setLocalDNSConfig: (cfg: LocalDNSConfig) =>
     req<LocalDNSConfig>("/api/local-dns/config", send("PUT", cfg)),
   encryptedDNS: () => req<EncryptedDNSStatus>("/api/encrypted-dns"),
+  alerts: () => req<AlertsListResp>("/api/alerts"),
+  createAlert: (w: Omit<AlertWebhook, "id" | "has_token" | "created_at" | "last_sent_at" | "last_error">) =>
+    req<AlertWebhook>("/api/alerts", send("POST", w)),
+  updateAlert: (
+    id: string,
+    w: Omit<AlertWebhook, "id" | "has_token" | "created_at" | "last_sent_at" | "last_error"> & {
+      clear_token?: boolean;
+    },
+  ) => req<AlertWebhook>(`/api/alerts/${encodeURIComponent(id)}`, send("PUT", w)),
+  deleteAlert: (id: string) => req<void>(`/api/alerts/${encodeURIComponent(id)}`, send("DELETE")),
+  testAlert: (id: string) => req<AlertDelivery>(`/api/alerts/${encodeURIComponent(id)}/test`, send("POST")),
   setEncryptedDNS: (cfg: EncryptedDNSConfig) =>
     req<EncryptedDNSStatus>("/api/encrypted-dns", send("PUT", cfg)),
   generateSelfSignedCert: (hostname: string) =>

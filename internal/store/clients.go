@@ -229,6 +229,9 @@ func (s *Store) ClientForIP(ip string) (string, error) {
 	if s.OnNewClient != nil {
 		s.OnNewClient()
 	}
+	if s.OnNewClientIP != nil {
+		s.OnNewClientIP(ip)
+	}
 	return id, nil
 }
 
