@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Client, Rule } from "../api";
 import { useToast } from "../components/Toast";
+import Pagination, { useClientPagination } from "../components/Pagination";
 import {
   SlidersHorizontal,
   Trash2,
@@ -327,6 +328,8 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
     return matchesSearch && matchesAction && matchesClient;
   });
 
+  const pager = useClientPagination(filteredRules, "rules", 10);
+
   return (
     <section className="panel">
       <div className="panel-header">
@@ -454,14 +457,20 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
                   className="search-input"
                   placeholder="Search domains…"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    pager.resetPage();
+                  }}
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     className="clear-search-btn"
                     aria-label="Clear search"
-                    onClick={() => setSearchQuery("")}
+                    onClick={() => {
+                      setSearchQuery("");
+                      pager.resetPage();
+                    }}
                   >
                     ×
                   </button>
@@ -472,7 +481,10 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
                 <select
                   aria-label="Filter by client"
                   value={clientFilter}
-                  onChange={(e) => handleClientFilterChange(e.target.value)}
+                  onChange={(e) => {
+                    handleClientFilterChange(e.target.value);
+                    pager.resetPage();
+                  }}
                   className="select-input"
                 >
                   <option value="">All Clients &amp; Global</option>
@@ -487,7 +499,10 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
 
               <select
                 value={actionFilter}
-                onChange={(e) => setActionFilter(e.target.value)}
+                onChange={(e) => {
+                  setActionFilter(e.target.value);
+                  pager.resetPage();
+                }}
                 className="select-input"
               >
                 <option value="">All Actions</option>
@@ -509,7 +524,7 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
               </tr>
             </thead>
             <tbody>
-              {filteredRules.map((r) => (
+              {pager.pageItems.map((r) => (
                 <tr key={r.id}>
                   <td className="domain cell-domain">
                     <code>{r.domain}</code>
@@ -555,6 +570,14 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
             </tbody>
             </table>
           </div>
+
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
       )}
     </section>

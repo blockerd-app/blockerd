@@ -49,6 +49,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const [domainTab, setDomainTab] = useState<'all' | 'blocked' | 'allowed'>('all')
   const [clientTab, setClientTab] = useState<'total' | 'blocked' | 'allowed'>('total')
   const [domainFilter, setDomainFilter] = useState('')
+  const [clientFilter, setClientFilter] = useState('')
   const [chartView, setChartView] = useState<'all' | 'blocked' | 'allowed'>('all')
 
   // Queries
@@ -152,17 +153,22 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
   const maxDomainCount = activeDomainList[0]?.count ?? 1
 
-  // Client stats sorting
+  // Client stats sorting & filtering
   const activeClientList = useMemo(() => {
-    const list = [...(clients.data ?? [])]
+    let list = [...(clients.data ?? [])]
     if (clientTab === 'total') {
-      return list.filter((c) => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 10)
+      list = list.filter((c) => c.total > 0).sort((a, b) => b.total - a.total)
     } else if (clientTab === 'blocked') {
-      return list.filter((c) => c.blocked > 0).sort((a, b) => b.blocked - a.blocked).slice(0, 10)
+      list = list.filter((c) => c.blocked > 0).sort((a, b) => b.blocked - a.blocked)
     } else {
-      return list.filter((c) => c.allowed > 0).sort((a, b) => b.allowed - a.allowed).slice(0, 10)
+      list = list.filter((c) => c.allowed > 0).sort((a, b) => b.allowed - a.allowed)
     }
-  }, [clients.data, clientTab])
+    if (clientFilter.trim()) {
+      const q = clientFilter.toLowerCase().trim()
+      list = list.filter((c) => c.name.toLowerCase().includes(q))
+    }
+    return list.slice(0, 10)
+  }, [clients.data, clientTab, clientFilter])
 
   const maxClientVal =
     activeClientList[0]
@@ -585,10 +591,35 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
 
+          <div className="panel-search-bar">
+            <Search size={14} className="search-icon" />
+            <input
+              type="text"
+              placeholder="Filter client devices…"
+              value={clientFilter}
+              onChange={(e) => setClientFilter(e.target.value)}
+              className="search-input"
+            />
+            {clientFilter && (
+              <button
+                type="button"
+                className="clear-search-btn"
+                aria-label="Clear client filter"
+                onClick={() => setClientFilter('')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+
           <div className="insight-list">
             {activeClientList.length === 0 ? (
               <p className="empty">
-                {clients.isLoading ? 'Loading client data…' : 'No client activity recorded yet.'}
+                {clients.isLoading
+                  ? 'Loading client data…'
+                  : clientFilter.trim()
+                    ? 'No matching clients found.'
+                    : 'No client activity recorded yet.'}
               </p>
             ) : (
               activeClientList.map((c, idx) => {

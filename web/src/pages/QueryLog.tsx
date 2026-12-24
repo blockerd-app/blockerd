@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast'
 import { proExt } from '@pro-ext'
 import Modal from '../components/Modal'
 import DatePicker from '../components/DatePicker'
+import Pagination, { usePageSize } from '../components/Pagination'
 import {
   Search,
   RefreshCw,
@@ -24,8 +25,7 @@ import {
   Calendar,
 } from 'lucide-react'
 
-const PAGE_SIZE = 100
-const BLOCK = 10 // page numbers shown at once
+const MAX_LIVE_BUFFER = 100
 
 interface QueryLogProps {
   initialSearch?: string
@@ -182,6 +182,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   const qc = useQueryClient()
   const toast = useToast()
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('query-log', 25)
   const [input, setInput] = useState(initialSearch ?? '')
   const [search, setSearch] = useState(initialSearch ?? '')
   const [status, setStatus] = useState<'' | '1' | '0'>('')
@@ -243,8 +244,15 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   }, [clientFilter, clients.data])
 
   const data = useQuery({
-    queryKey: ['queries', page, search, status, clientFilter],
-    queryFn: () => api.queries({ page, search, blocked: status, client: clientFilter || undefined }),
+    queryKey: ['queries', page, pageSize, search, status, clientFilter],
+    queryFn: () =>
+      api.queries({
+        page,
+        limit: pageSize,
+        search,
+        blocked: status,
+        client: clientFilter || undefined,
+      }),
     placeholderData: keepPreviousData,
   })
 
@@ -379,24 +387,15 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
     es.onmessage = (e) => {
       const q = JSON.parse(e.data) as Query
       if (allowed && !allowed.has(q.client)) return
-      setFresh((r) => [q, ...r].slice(0, PAGE_SIZE))
+      setFresh((r) => [q, ...r].slice(0, MAX_LIVE_BUFFER))
     }
     return () => es.close()
   }, [streaming, clientFilter, allowedStreamKey])
 
   const loaded = data.data?.rows ?? []
-  const rows = (streaming ? [...fresh, ...loaded] : loaded).slice(0, PAGE_SIZE)
+  const rows = (streaming ? [...fresh, ...loaded] : loaded).slice(0, pageSize)
   const total = data.data?.total ?? 0
   const capped = data.data?.capped ?? false
-  const pages = Math.max(Math.ceil(total / PAGE_SIZE), page, 1)
-  const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
-  const last = (page - 1) * PAGE_SIZE + loaded.length
-
-  const blockStart = Math.floor((page - 1) / BLOCK) * BLOCK + 1
-  const blockEnd = Math.min(blockStart + BLOCK - 1, pages)
-  const nums = Array.from({ length: blockEnd - blockStart + 1 }, (_, i) => blockStart + i)
-  const moreBefore = blockStart > 1
-  const moreAfter = blockEnd < pages || (capped && loaded.length === PAGE_SIZE)
 
   return (
     <section className="panel query-log-panel">
@@ -635,57 +634,18 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
         </div>
       )}
 
-      <div className="pager-bar">
-        <span className="pager-info">
-          {total
-            ? `Showing ${first.toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}${capped ? '+' : ''}`
-            : ''}
-        </span>
-        <div className="pages">
-          <button
-            className="btn btn-sm btn-secondary"
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
-            Previous
-          </button>
-          {moreBefore && (
-            <button
-              className="btn btn-sm btn-ghost"
-              aria-label={`Pages before ${blockStart}`}
-              onClick={() => setPage(blockStart - 1)}
-            >
-              …
-            </button>
-          )}
-          {nums.map((n) => (
-            <button
-              key={n}
-              className={`page-num-btn ${n === page ? 'current' : ''}`}
-              aria-current={n === page ? 'page' : undefined}
-              onClick={() => setPage(n)}
-            >
-              {n}
-            </button>
-          ))}
-          {moreAfter && (
-            <button
-              className="btn btn-sm btn-ghost"
-              aria-label={`Pages after ${blockEnd}`}
-              onClick={() => setPage(blockEnd + 1)}
-            >
-              …
-            </button>
-          )}
-          <button
-            className="btn btn-sm btn-secondary"
-            disabled={loaded.length < PAGE_SIZE || (!capped && page >= pages)}
-            onClick={() => setPage(page + 1)}
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        itemCount={loaded.length}
+        capped={capped}
+        onPageChange={setPage}
+        onPageSizeChange={(next) => {
+          setPageSize(next)
+          setPage(1)
+        }}
+      />
 
       {proAvailable && proExt.DomainExplainModal && (
         <proExt.DomainExplainModal

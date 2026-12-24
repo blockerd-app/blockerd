@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, Category, CategoryUpdate, Client, Rule } from '../api'
 import { useToast } from '../components/Toast'
 import Modal from '../components/Modal'
+import Pagination, { useClientPagination } from '../components/Pagination'
 import {
   Laptop,
   Trash2,
@@ -913,6 +914,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   }, [allClients, statusFilter, search])
 
   const managedClient = managedId ? allClients.find((c) => c.id === managedId) ?? null : null
+  const pager = useClientPagination(filteredClients, 'clients', 10)
 
   return (
     <section className="panel">
@@ -942,14 +944,20 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
           <button
             type="button"
             className={`client-filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('all')}
+            onClick={() => {
+              setStatusFilter('all')
+              pager.resetPage()
+            }}
           >
             All <span className="pill-num">{counts.all}</span>
           </button>
           <button
             type="button"
             className={`client-filter-pill ${statusFilter === 'online' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('online')}
+            onClick={() => {
+              setStatusFilter('online')
+              pager.resetPage()
+            }}
           >
             <Wifi size={12} />
             Connected <span className="pill-num">{counts.online}</span>
@@ -957,7 +965,10 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
           <button
             type="button"
             className={`client-filter-pill ${statusFilter === 'offline' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('offline')}
+            onClick={() => {
+              setStatusFilter('offline')
+              pager.resetPage()
+            }}
           >
             <WifiOff size={12} />
             Offline <span className="pill-num">{counts.offline}</span>
@@ -966,7 +977,10 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             <button
               type="button"
               className={`client-filter-pill ${statusFilter === 'paused' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('paused')}
+              onClick={() => {
+                setStatusFilter('paused')
+                pager.resetPage()
+              }}
             >
               <Pause size={12} />
               Paused <span className="pill-num">{counts.paused}</span>
@@ -980,14 +994,20 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             className="form-input category-search-input"
             placeholder="Search by name or IP…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              pager.resetPage()
+            }}
           />
           {search && (
             <button
               type="button"
               className="clear-search-btn"
               aria-label="Clear search"
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('')
+                pager.resetPage()
+              }}
             >
               ×
             </button>
@@ -1045,43 +1065,52 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       ) : !filteredClients.length ? (
         <p className="empty">No clients match the current filter.</p>
       ) : (
-        <div className="table-responsive">
-          <table className="modern-table">
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Device Name</th>
-                <th>Network IP Addresses</th>
-                <th>Client Policies</th>
-                <th>Last Active</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredClients.map((c) => {
-                const catCount = allCats.filter(
-                  (cat) => cat.enabled && !cat.global && cat.clients.includes(c.id),
-                ).length
-                const ruleCount = allRules.filter(
-                  (r) => !r.global && r.clients.includes(c.id),
-                ).length
-                return (
-                  <Row
-                    key={c.id + c.name}
-                    c={c}
-                    categoryCount={catCount}
-                    ruleCount={ruleCount}
-                    readOnly={readOnly}
-                    patch={(b) => patch.mutate({ id: c.id, b })}
-                    del={() => del.mutate(c.id)}
-                    togglePause={() => togglePause.mutate(c)}
-                    onManage={() => setManagedId(c.id)}
-                  />
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Device Name</th>
+                  <th>Network IP Addresses</th>
+                  <th>Client Policies</th>
+                  <th>Last Active</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pager.pageItems.map((c) => {
+                  const catCount = allCats.filter(
+                    (cat) => cat.enabled && !cat.global && cat.clients.includes(c.id),
+                  ).length
+                  const ruleCount = allRules.filter(
+                    (r) => !r.global && r.clients.includes(c.id),
+                  ).length
+                  return (
+                    <Row
+                      key={c.id + c.name}
+                      c={c}
+                      categoryCount={catCount}
+                      ruleCount={ruleCount}
+                      readOnly={readOnly}
+                      patch={(b) => patch.mutate({ id: c.id, b })}
+                      del={() => del.mutate(c.id)}
+                      togglePause={() => togglePause.mutate(c)}
+                      onManage={() => setManagedId(c.id)}
+                    />
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
+        </>
       )}
 
       {/* Manage Client Modal (Categories, Rules, Protection & Access) */}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, LocalDNSConfig, LocalDNSRecord } from "../api";
 import { useToast } from "../components/Toast";
+import Pagination, { useClientPagination } from "../components/Pagination";
 import { Globe, Plus, Search, Trash2, Network, Save, Info } from "lucide-react";
 
 type RecordType = "A" | "AAAA" | "CNAME";
@@ -105,6 +106,8 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
       (r.comment ?? "").toLowerCase().includes(qLower)
     );
   });
+
+  const pager = useClientPagination(filtered, "local-dns", 10);
 
   const submitRecord = (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,7 +242,10 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                   type="text"
                   className="search-input"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    pager.resetPage();
+                  }}
                   placeholder="Search domains, IPs, notes…"
                   aria-label="Search local DNS records"
                 />
@@ -247,7 +253,10 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                   <button
                     type="button"
                     className="clear-search-btn"
-                    onClick={() => setSearch("")}
+                    onClick={() => {
+                      setSearch("");
+                      pager.resetPage();
+                    }}
                     aria-label="Clear search"
                   >
                     ×
@@ -257,7 +266,10 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
               <select
                 className="select-input"
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as "ALL" | RecordType)}
+                onChange={(e) => {
+                  setTypeFilter(e.target.value as "ALL" | RecordType);
+                  pager.resetPage();
+                }}
                 aria-label="Filter by record type"
               >
                 <option value="ALL">All Types</option>
@@ -296,7 +308,7 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((rec) => (
+                  pager.pageItems.map((rec) => (
                     <tr key={rec.id}>
                       <td className="domain cell-domain">
                         <code>{rec.name}</code>
@@ -331,6 +343,14 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
       </section>
 

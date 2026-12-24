@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useToast } from '../components/Toast'
+import Pagination, { useClientPagination } from '../components/Pagination'
 import { ShieldAlert, Plus, RefreshCw, Trash2, CheckCircle2, AlertCircle } from 'lucide-react'
 
 export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
@@ -50,6 +51,8 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
       done()
     },
   })
+
+  const pager = useClientPagination(lists.data ?? [], 'blocklists', 10)
 
   return (
     <section className="panel">
@@ -102,61 +105,77 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
       {!lists.data?.length ? (
         <p className="empty">No blocklists configured.</p>
       ) : (
-        <div className="table-responsive" style={{ marginTop: 16 }}>
-          <table className="modern-table">
-            <thead>
-              <tr>
-                <th style={{ width: 44 }}>On</th>
-                <th>Feed Source URL</th>
-                <th className="num">Rules</th>
-                <th>Last Synchronized</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lists.data?.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={l.enabled}
-                      disabled={readOnly}
-                      onChange={(e) => toggle.mutate({ id: l.id, on: e.target.checked })}
-                      aria-label={`Enable ${l.url}`}
-                    />
-                  </td>
-                  <td className="domain cell-domain">
-                    <code>{l.url}</code>
-                    {l.enabled && l.error && (
-                      <div className="error" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <AlertCircle size={13} />
-                        <span>{l.error}</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="num">{l.count.toLocaleString()}</td>
-                  <td className="cell-time">
-                    {l.updated ? new Date(l.updated * 1000).toLocaleString() : 'Not downloaded yet'}
-                  </td>
-                  <td className="text-right">
-                    {!readOnly && (
-                      <button
-                        className="btn-icon-table ghost"
-                        title="Remove blocklist"
-                        onClick={() => del.mutate(l.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </td>
+        <>
+          <div className="table-responsive" style={{ marginTop: 16 }}>
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 68 }}>Enabled</th>
+                  <th>Feed Source URL</th>
+                  <th className="num">Rules</th>
+                  <th>Last Synchronized</th>
+                  <th className="text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pager.pageItems.map((l) => {
+                  const isToggling = toggle.isPending && toggle.variables?.id === l.id
+                  return (
+                  <tr key={l.id}>
+                    <td>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={l.enabled}
+                        aria-label={`Enable ${l.url}`}
+                        disabled={readOnly || isToggling}
+                        className={`switch-toggle ${l.enabled ? 'on' : ''}`}
+                        onClick={() => toggle.mutate({ id: l.id, on: !l.enabled })}
+                      >
+                        <span className="switch-thumb" />
+                      </button>
+                    </td>
+                    <td className="domain cell-domain">
+                      <code>{l.url}</code>
+                      {l.enabled && l.error && (
+                        <div className="error" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <AlertCircle size={13} />
+                          <span>{l.error}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="num">{l.count.toLocaleString()}</td>
+                    <td className="cell-time">
+                      {l.updated ? new Date(l.updated * 1000).toLocaleString() : 'Not downloaded yet'}
+                    </td>
+                    <td className="text-right">
+                      {!readOnly && (
+                        <button
+                          className="btn-icon-table ghost"
+                          title="Remove blocklist"
+                          onClick={() => del.mutate(l.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
+        </>
       )}
 
-      <p className="hint" style={{ marginTop: 16, fontSize: 12, opacity: 0.78 }}>
+      <p className="credits-footer">
         Default &amp; starter blocklist powered by{" "}
         <a href="https://github.com/StevenBlack/hosts" target="_blank" rel="noreferrer">
           StevenBlack/hosts

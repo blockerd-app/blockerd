@@ -491,7 +491,7 @@ export default function Categories({ standalone = false, readOnly = false }: { s
                             <select
                               value=""
                               disabled={isBusy}
-                              className="select-input category-client-select"
+                              className="select-input category-client-select full"
                               aria-label={`Enable ${cat.name} for a specific client`}
                               onChange={(e) => {
                                 const cid = e.target.value;
@@ -528,7 +528,7 @@ export default function Categories({ standalone = false, readOnly = false }: { s
         </div>
       )}
 
-      <p className="hint" style={{ marginTop: 18, fontSize: 12, opacity: 0.78 }}>
+      <p className="credits-footer">
         Curated category feeds include MIT-licensed community blocklists from{" "}
         <a href="https://github.com/StevenBlack/hosts" target="_blank" rel="noreferrer">
           StevenBlack/hosts

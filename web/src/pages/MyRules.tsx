@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, Rule } from '../api'
 import { useToast } from '../components/Toast'
+import Pagination, { useClientPagination } from '../components/Pagination'
 import { ShieldCheck, Plus, Trash2, Globe, Laptop } from 'lucide-react'
 
 // The client's own view: rules that apply to this device.
@@ -36,6 +37,8 @@ export default function MyRules() {
       done()
     },
   })
+
+  const pager = useClientPagination(rules.data ?? [], 'my-rules', 10)
 
   return (
     <section className="panel">
@@ -91,64 +94,73 @@ export default function MyRules() {
       {!rules.data?.length ? (
         <p className="empty">No rules configured for this device.</p>
       ) : (
-        <div className="table-responsive" style={{ marginTop: 16 }}>
-          <table className="modern-table">
-            <thead>
-              <tr>
-                <th>Pattern</th>
-                <th>Action</th>
-                <th>Managed By</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rules.data.map((r) => (
-                <tr key={r.id}>
-                  <td className="domain cell-domain">
-                    <code>{r.domain}</code>
-                  </td>
-                  <td>
-                    {r.kind === 'allow' ? (
-                      <span className="badge badge-allow">Allow</span>
-                    ) : (
-                      <span className="badge badge-block">Block</span>
-                    )}
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {r.global ? (
-                      <span
-                        className="badge badge-neutral"
-                        title="Network-wide rule managed by admin"
-                      >
-                        <Globe size={11} />
-                        <span>Network-wide</span>
-                      </span>
-                    ) : (
-                      <span
-                        className="badge badge-device"
-                        title="Rule managed by this device"
-                      >
-                        <Laptop size={11} />
-                        <span>This device</span>
-                      </span>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    {!r.global && (
-                      <button
-                        className="btn-icon-table ghost"
-                        title="Remove rule"
-                        onClick={() => del.mutate(r.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </td>
+        <>
+          <div className="table-responsive" style={{ marginTop: 16 }}>
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Pattern</th>
+                  <th>Action</th>
+                  <th>Managed By</th>
+                  <th className="text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pager.pageItems.map((r) => (
+                  <tr key={r.id}>
+                    <td className="domain cell-domain">
+                      <code>{r.domain}</code>
+                    </td>
+                    <td>
+                      {r.kind === 'allow' ? (
+                        <span className="badge badge-allow">Allow</span>
+                      ) : (
+                        <span className="badge badge-block">Block</span>
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {r.global ? (
+                        <span
+                          className="badge badge-neutral"
+                          title="Network-wide rule managed by admin"
+                        >
+                          <Globe size={11} />
+                          <span>Network-wide</span>
+                        </span>
+                      ) : (
+                        <span
+                          className="badge badge-device"
+                          title="Rule managed by this device"
+                        >
+                          <Laptop size={11} />
+                          <span>This device</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-right">
+                      {!r.global && (
+                        <button
+                          className="btn-icon-table ghost"
+                          title="Remove rule"
+                          onClick={() => del.mutate(r.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
+        </>
       )}
     </section>
   )
