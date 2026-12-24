@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 	mdns "github.com/miekg/dns"
 )
 
@@ -21,26 +22,60 @@ func IsDoHUpstream(up string) bool {
 }
 
 var (
-	dohClientOnce sync.Once
-	dohClient     *http.Client
+	dohClientMu      sync.RWMutex
+	dohClient        *http.Client
+	dohClientMode    = pqtls.ModeHybrid
+	upstreamPQCTrack pqtls.Tracker
 )
 
+func newDoHHTTPClient(mode string) *http.Client {
+	return &http.Client{
+		Timeout: 2 * time.Second,
+		Transport: &http.Transport{
+			ForceAttemptHTTP2:   true,
+			MaxIdleConns:        256,
+			MaxIdleConnsPerHost: 64,
+			IdleConnTimeout:     90 * time.Second,
+			TLSClientConfig:     pqtls.ClientConfig(mode),
+			DialContext: (&net.Dialer{
+				Timeout:   5 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+		},
+	}
+}
+
+// SetUpstreamPQMode updates the post-quantum TLS mode used for outbound DoH upstream resolvers.
+func SetUpstreamPQMode(mode string) {
+	norm, err := pqtls.NormalizeMode(mode)
+	if err != nil {
+		norm = pqtls.ModeHybrid
+	}
+	dohClientMu.Lock()
+	if dohClientMode != norm || dohClient == nil {
+		dohClientMode = norm
+		dohClient = newDoHHTTPClient(norm)
+	}
+	dohClientMu.Unlock()
+}
+
+// UpstreamPQCStats returns live TLS key-exchange telemetry for outbound DoH upstreams.
+func UpstreamPQCStats() pqtls.HandshakeStats {
+	return upstreamPQCTrack.Snapshot()
+}
+
 func getDoHClient() *http.Client {
-	dohClientOnce.Do(func() {
-		dohClient = &http.Client{
-			Timeout: 2 * time.Second,
-			Transport: &http.Transport{
-				ForceAttemptHTTP2:   true,
-				MaxIdleConns:        256,
-				MaxIdleConnsPerHost: 64,
-				IdleConnTimeout:     90 * time.Second,
-				DialContext: (&net.Dialer{
-					Timeout:   5 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}).DialContext,
-			},
-		}
-	})
+	dohClientMu.RLock()
+	c := dohClient
+	dohClientMu.RUnlock()
+	if c != nil {
+		return c
+	}
+	dohClientMu.Lock()
+	defer dohClientMu.Unlock()
+	if dohClient == nil {
+		dohClient = newDoHHTTPClient(dohClientMode)
+	}
 	return dohClient
 }
 
@@ -68,6 +103,9 @@ func (h *Handler) askDoH(r *mdns.Msg, up string) (*mdns.Msg, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.TLS != nil {
+		upstreamPQCTrack.Record(*resp.TLS)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("doh upstream %s: status %d", up, resp.StatusCode)

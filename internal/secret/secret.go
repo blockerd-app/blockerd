@@ -17,7 +17,9 @@ func Load(path string, mode os.FileMode, group string) (string, error) {
 	if b, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(b))) >= 16 {
 		return strings.TrimSpace(string(b)), nil
 	}
-	buf := make([]byte, 16)
+	// 32 random bytes (256-bit) provides 128-bit post-quantum security against Grover's algorithm.
+	// Existing 16-byte tokens remain accepted above for backward compatibility.
+	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
 	}

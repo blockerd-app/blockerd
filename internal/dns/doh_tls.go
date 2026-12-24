@@ -3,6 +3,7 @@ package dns
 import (
 	"crypto/tls"
 
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 	"golang.org/x/crypto/acme/autocert"
 )
 
@@ -18,9 +19,9 @@ func DoHTLSConfig(certFile, keyFile, autocertDomain, autocertCacheDir string) (*
 			HostPolicy: autocert.HostWhitelist(autocertDomain),
 			Cache:      autocert.DirCache(autocertCacheDir),
 		}
-		return m.TLSConfig(), nil
+		return pqtls.ApplyServer(m.TLSConfig(), pqtls.ModeHybrid), nil
 	}
-	return &tls.Config{
+	return pqtls.ApplyServer(&tls.Config{
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 			if err != nil {
@@ -28,5 +29,5 @@ func DoHTLSConfig(certFile, keyFile, autocertDomain, autocertCacheDir string) (*
 			}
 			return &cert, nil
 		},
-	}, nil
+	}, pqtls.ModeHybrid), nil
 }

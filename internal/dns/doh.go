@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 	mdns "github.com/miekg/dns"
 )
 
@@ -124,6 +125,12 @@ type DoHServer struct {
 // StartDoH binds addr and begins serving DoH queries through h using tlsCfg.
 // It returns once the listener is bound, so bind errors surface immediately.
 func StartDoH(addr string, tlsCfg *tls.Config, h *DoHHandler) (*DoHServer, error) {
+	return StartDoHWithTracker(addr, tlsCfg, h, nil)
+}
+
+// StartDoHWithTracker is like StartDoH and records each TLS connection's
+// negotiated key exchange curve in tracker.
+func StartDoHWithTracker(addr string, tlsCfg *tls.Config, h *DoHHandler, tracker *pqtls.Tracker) (*DoHServer, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err
@@ -131,6 +138,7 @@ func StartDoH(addr string, tlsCfg *tls.Config, h *DoHHandler) (*DoHServer, error
 	srv := &http.Server{
 		Handler:           h,
 		TLSConfig:         tlsCfg,
+		ConnState:         pqtls.HTTPConnStateHook(tracker),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

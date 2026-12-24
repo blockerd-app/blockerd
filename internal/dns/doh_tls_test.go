@@ -77,6 +77,9 @@ func TestDoHTLSConfigStaticCert(t *testing.T) {
 	if cert == nil {
 		t.Fatal("expected a certificate")
 	}
+	if len(cfg.CurvePreferences) == 0 || cfg.CurvePreferences[0] != tls.X25519MLKEM768 {
+		t.Fatalf("expected X25519MLKEM768 first in CurvePreferences, got %v", cfg.CurvePreferences)
+	}
 }
 
 func TestDoHTLSConfigAutocert(t *testing.T) {
@@ -86,5 +89,26 @@ func TestDoHTLSConfigAutocert(t *testing.T) {
 	}
 	if cfg == nil || cfg.GetCertificate == nil {
 		t.Fatal("expected an autocert-backed tls.Config")
+	}
+	if len(cfg.CurvePreferences) == 0 || cfg.CurvePreferences[0] != tls.X25519MLKEM768 {
+		t.Fatalf("expected X25519MLKEM768 first in autocert CurvePreferences, got %v", cfg.CurvePreferences)
+	}
+}
+
+func TestEncryptedManagerPQCDefaultsAndP384SelfSigned(t *testing.T) {
+	mgr := &EncryptedManager{DataDir: t.TempDir()}
+	info, err := mgr.GenerateSelfSigned("raspi-400.local")
+	if err != nil {
+		t.Fatalf("GenerateSelfSigned: %v", err)
+	}
+	if !info.Valid || info.KeyAlg != "ECDSA P-384" {
+		t.Fatalf("expected valid ECDSA P-384 self-signed cert, got %+v", info)
+	}
+	st := mgr.Status()
+	if !st.PQC.Ready || st.PQC.Mode != "hybrid" || len(st.PQC.SupportedGroups) == 0 {
+		t.Fatalf("expected PQC ready status, got %+v", st.PQC)
+	}
+	if st.PQC.SupportedGroups[0] != "X25519MLKEM768" {
+		t.Fatalf("expected X25519MLKEM768 first, got %v", st.PQC.SupportedGroups)
 	}
 }

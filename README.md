@@ -28,6 +28,7 @@ BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedde
 - **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
 - **Encrypted DNS (DoT `:853`, DoH `/dns-query` & Apple `.mobileconfig`):** Live-configurable RFC 7858 DNS-over-TLS and RFC 8484 DNS-over-HTTPS listeners in **Settings → Encrypted DNS** with 4 certificate modes (Self-Signed LAN, hot-reloaded Cert Files, Paste PEM, Let's Encrypt TLS-ALPN-01), 1-click iOS/iPadOS/macOS `.mobileconfig` profile generator (with optional Home Wi-Fi SSID scoping), and Android Private DNS / Browser guides.
 - **Alert Webhooks (Slack, Discord, ntfy, Gotify & Generic JSON):** Non-blocking webhook notifications in **Settings → Alert Webhooks** with 5-minute deduplication cooldown, live delivery log, and 1-click Test button for blocklist sync failures, upstream outages, new LAN devices, and Threat Intel alerts.
+- **Post-Quantum Ready TLS (NIST FIPS 203 ML-KEM):** Hybrid ML-KEM key exchange (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) enabled by default across inbound DoH/DoT listeners, outbound DoH upstreams, blocklist sync, and alert webhooks — with optional **Strict PQ-Only** (`-pq-tls strict`) mode, live negotiated curve telemetry, ECDSA P-384 self-signed certs, and 256-bit API tokens.
 - **High Availability Sync:** Primary/Replica config, rules, blocklists, and Local DNS synchronization across redundant DNS servers.
 - **Cross-Platform:** Native macOS SwiftUI app (`macos/`) with transparent `pf` port-53 interception (catches even apps with hardcoded `8.8.8.8:53` / `1.1.1.1:53` DNS and routes them locally or to your home BlockerD server) & corporate VPN split-DNS loopback support, headless Linux / Raspberry Pi `.deb` / `.rpm` / `.tar.gz` server packages, Docker container, and cross-platform Wails client (`windows/`).
 
@@ -54,6 +55,7 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | 1-Click Pi-hole (v5/v6) & AdGuard Home Importer | Yes | Yes |
 | Encrypted DNS (DoT `:853`, DoH UI & iOS/macOS `.mobileconfig` Generator) | Yes | Yes |
 | Alert Webhooks (Slack, Discord, ntfy, Gotify & Generic JSON) | Yes | Yes |
+| Post-Quantum Ready TLS (NIST FIPS 203 ML-KEM Hybrid & Strict Modes) | Yes | Yes |
 | Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
 | Query Inspection Log, Client Filter, Retention & Cleanup | Yes | Yes |
 | SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |

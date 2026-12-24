@@ -2,8 +2,10 @@ package dns
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -18,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 )
 
 const (
@@ -44,6 +48,7 @@ type EncryptedConfig struct {
 	KeyPEM           string `json:"key_pem,omitempty"`
 	AutocertDomain   string `json:"autocert_domain"`
 	AutocertCacheDir string `json:"autocert_cache_dir,omitempty"`
+	PQMode           string `json:"pq_mode,omitempty"` // "hybrid" (default) | "strict"
 }
 
 // CertInfo describes the active TLS leaf certificate for portal diagnostics.
@@ -51,6 +56,7 @@ type CertInfo struct {
 	Valid      bool     `json:"valid"`
 	Subject    string   `json:"subject,omitempty"`
 	Issuer     string   `json:"issuer,omitempty"`
+	KeyAlg     string   `json:"key_alg,omitempty"`
 	DNSNames   []string `json:"dns_names,omitempty"`
 	IPs        []string `json:"ips,omitempty"`
 	NotAfter   string   `json:"not_after,omitempty"`
@@ -73,6 +79,7 @@ type EncryptedStatus struct {
 	DOTHost    string          `json:"dot_host,omitempty"`
 	Cert       CertInfo        `json:"cert"`
 	ServerIPs  []string        `json:"server_ips"`
+	PQC        pqtls.Status    `json:"pqc"`
 }
 
 // EncryptedManager manages DoH (RFC 8484) and DoT (RFC 7858) listeners at runtime,
@@ -81,14 +88,15 @@ type EncryptedManager struct {
 	Handler *Handler
 	DataDir string
 
-	mu       sync.Mutex
-	cfg      EncryptedConfig
-	dohSrv   *DoHServer
-	dotSrv   *DoTServer
-	dohBound string
-	dotBound string
-	dohErr   string
-	dotErr   string
+	mu         sync.Mutex
+	cfg        EncryptedConfig
+	dohSrv     *DoHServer
+	dotSrv     *DoTServer
+	dohBound   string
+	dotBound   string
+	dohErr     string
+	dotErr     string
+	pqcTracker pqtls.Tracker
 }
 
 // DefaultEncryptedConfig returns sensible defaults for Encrypted DNS.
@@ -100,6 +108,7 @@ func DefaultEncryptedConfig() EncryptedConfig {
 		DOHAddr:  ":8443",
 		DOTAddr:  ":853",
 		CertMode: CertModeSelfSigned,
+		PQMode:   pqtls.ModeHybrid,
 	}
 }
 
@@ -127,6 +136,11 @@ func (c EncryptedConfig) Normalize(dataDir string) (EncryptedConfig, error) {
 	if c.DOTPort < 0 || c.DOTPort > 65535 {
 		return c, errors.New("dot_port must be between 0 and 65535")
 	}
+	pqMode, err := pqtls.NormalizeMode(c.PQMode)
+	if err != nil {
+		return c, err
+	}
+	c.PQMode = pqMode
 
 	switch strings.ToLower(strings.TrimSpace(c.CertMode)) {
 	case "", CertModeFiles:
@@ -210,8 +224,8 @@ func (m *EncryptedManager) pastedPEMPaths() (certPath, keyPath string) {
 	return filepath.Join(m.tlsDir(), "uploaded.crt"), filepath.Join(m.tlsDir(), "uploaded.key")
 }
 
-// GenerateSelfSigned creates (or overwrites) a 10-year ECDSA P-256 self-signed
-// certificate valid for hostname and all non-loopback local LAN IPs + 127.0.0.1.
+// GenerateSelfSigned creates (or overwrites) a 10-year ECDSA P-384 (CNSA 2.0 transition)
+// self-signed certificate valid for hostname and all non-loopback local LAN IPs + 127.0.0.1.
 func (m *EncryptedManager) GenerateSelfSigned(hostname string) (CertInfo, error) {
 	if m.DataDir == "" {
 		return CertInfo{}, errors.New("data directory not configured")
@@ -220,7 +234,7 @@ func (m *EncryptedManager) GenerateSelfSigned(hostname string) (CertInfo, error)
 		return CertInfo{}, err
 	}
 
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return CertInfo{}, err
 	}
@@ -380,11 +394,12 @@ func (m *EncryptedManager) Apply(raw EncryptedConfig) error {
 	m.dohErr = ""
 	m.dotErr = ""
 	m.cfg = cfg
+	SetUpstreamPQMode(cfg.PQMode)
 
 	var firstErr error
 	if cfg.DOHEnabled && m.Handler != nil {
 		dohH := &DoHHandler{Inner: m.Handler, TrustedXFF: cfg.DOHTrustXFF}
-		srv, berr := StartDoH(cfg.DOHAddr, tlsCfg.Clone(), dohH)
+		srv, berr := StartDoHWithTracker(cfg.DOHAddr, tlsCfg.Clone(), dohH, &m.pqcTracker)
 		if berr != nil {
 			m.dohErr = berr.Error()
 			firstErr = fmt.Errorf("doh listen %s: %w", cfg.DOHAddr, berr)
@@ -395,7 +410,7 @@ func (m *EncryptedManager) Apply(raw EncryptedConfig) error {
 	}
 
 	if cfg.DOTEnabled && m.Handler != nil {
-		srv, berr := StartDoT(cfg.DOTAddr, tlsCfg.Clone(), m.Handler)
+		srv, berr := StartDoTWithTracker(cfg.DOTAddr, tlsCfg.Clone(), m.Handler, &m.pqcTracker)
 		if berr != nil {
 			m.dotErr = berr.Error()
 			if firstErr == nil {
@@ -411,20 +426,22 @@ func (m *EncryptedManager) Apply(raw EncryptedConfig) error {
 }
 
 func (m *EncryptedManager) buildTLSConfig(cfg EncryptedConfig) (*tls.Config, error) {
+	var base *tls.Config
+	var err error
 	switch cfg.CertMode {
 	case CertModeAutocert:
 		cacheDir := cfg.AutocertCacheDir
 		if cacheDir == "" && m.DataDir != "" {
 			cacheDir = filepath.Join(m.DataDir, "autocert")
 		}
-		return DoHTLSConfig("", "", cfg.AutocertDomain, cacheDir)
+		base, err = DoHTLSConfig("", "", cfg.AutocertDomain, cacheDir)
 
 	case CertModeFiles:
 		// Eagerly verify files are readable and valid before starting listeners.
 		if _, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile); err != nil {
 			return nil, fmt.Errorf("load cert/key files: %w", err)
 		}
-		return DoHTLSConfig(cfg.CertFile, cfg.KeyFile, "", "")
+		base, err = DoHTLSConfig(cfg.CertFile, cfg.KeyFile, "", "")
 
 	case CertModePEM:
 		if m.DataDir != "" {
@@ -438,16 +455,16 @@ func (m *EncryptedManager) buildTLSConfig(cfg EncryptedConfig) (*tls.Config, err
 			if err := os.WriteFile(kp, []byte(cfg.KeyPEM+"\n"), 0o600); err != nil {
 				return nil, err
 			}
-			return DoHTLSConfig(cp, kp, "", "")
+			base, err = DoHTLSConfig(cp, kp, "", "")
+		} else {
+			cert, perr := tls.X509KeyPair([]byte(cfg.CertPEM), []byte(cfg.KeyPEM))
+			if perr != nil {
+				return nil, perr
+			}
+			base = &tls.Config{
+				Certificates: []tls.Certificate{cert},
+			}
 		}
-		cert, err := tls.X509KeyPair([]byte(cfg.CertPEM), []byte(cfg.KeyPEM))
-		if err != nil {
-			return nil, err
-		}
-		return &tls.Config{
-			MinVersion:   tls.VersionTLS12,
-			Certificates: []tls.Certificate{cert},
-		}, nil
 
 	case CertModeSelfSigned:
 		cp, kp := m.selfSignedPaths()
@@ -456,9 +473,15 @@ func (m *EncryptedManager) buildTLSConfig(cfg EncryptedConfig) (*tls.Config, err
 				return nil, fmt.Errorf("generate self-signed cert: %w", gerr)
 			}
 		}
-		return DoHTLSConfig(cp, kp, "", "")
+		base, err = DoHTLSConfig(cp, kp, "", "")
+
+	default:
+		return nil, fmt.Errorf("unsupported cert_mode %q", cfg.CertMode)
 	}
-	return nil, fmt.Errorf("unsupported cert_mode %q", cfg.CertMode)
+	if err != nil {
+		return nil, err
+	}
+	return pqtls.ApplyServer(base, cfg.PQMode), nil
 }
 
 // Shutdown stops both DoH and DoT listeners cleanly.
@@ -534,6 +557,9 @@ func (m *EncryptedManager) Status() EncryptedStatus {
 		}
 	}
 
+	pqMode, _ := pqtls.NormalizeMode(sanitized.PQMode)
+	sanitized.PQMode = pqMode
+
 	return EncryptedStatus{
 		Config:     sanitized,
 		HasKeyPEM:  hasKey,
@@ -547,6 +573,14 @@ func (m *EncryptedManager) Status() EncryptedStatus {
 		DOTHost:    dotHost,
 		Cert:       m.inspectActiveCert(cfg),
 		ServerIPs:  ips,
+		PQC: pqtls.Status{
+			Ready:           true,
+			Mode:            pqMode,
+			Standard:        pqtls.Standard,
+			SupportedGroups: pqtls.SupportedGroupNames(),
+			Inbound:         m.pqcTracker.Snapshot(),
+			Outbound:        UpstreamPQCStats(),
+		},
 	}
 }
 
@@ -635,11 +669,25 @@ func inspectCertBytes(pemData []byte) CertInfo {
 		Valid:      time.Now().Before(cert.NotAfter) && time.Now().After(cert.NotBefore),
 		Subject:    subject,
 		Issuer:     issuer,
+		KeyAlg:     certKeyAlg(cert),
 		DNSNames:   cert.DNSNames,
 		IPs:        ipStrs,
 		NotAfter:   cert.NotAfter.UTC().Format(time.RFC3339),
 		DaysLeft:   days,
 		SelfSigned: selfSigned,
+	}
+}
+
+func certKeyAlg(cert *x509.Certificate) string {
+	switch pub := cert.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		return "ECDSA " + pub.Curve.Params().Name
+	case ed25519.PublicKey:
+		return "Ed25519"
+	case *rsa.PublicKey:
+		return fmt.Sprintf("RSA %d", pub.N.BitLen())
+	default:
+		return cert.PublicKeyAlgorithm.String()
 	}
 }
 

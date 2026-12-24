@@ -7,6 +7,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 	mdns "github.com/miekg/dns"
 )
 
@@ -20,6 +21,12 @@ type DoTServer struct {
 // StartDoT binds addr and serves RFC 7858 DNS-over-TLS queries through h.
 // It returns once the TCP/TLS listener is bound, so bind errors surface immediately.
 func StartDoT(addr string, tlsCfg *tls.Config, h *Handler) (*DoTServer, error) {
+	return StartDoTWithTracker(addr, tlsCfg, h, nil)
+}
+
+// StartDoTWithTracker is like StartDoT and records each TLS connection's
+// negotiated key exchange curve in tracker.
+func StartDoTWithTracker(addr string, tlsCfg *tls.Config, h *Handler, tracker *pqtls.Tracker) (*DoTServer, error) {
 	cfg := tlsCfg.Clone()
 	if cfg.MinVersion == 0 {
 		cfg.MinVersion = tls.VersionTLS12
@@ -39,7 +46,7 @@ func StartDoT(addr string, tlsCfg *tls.Config, h *Handler) (*DoTServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	tlsLn := tls.NewListener(rawLn, cfg)
+	tlsLn := pqtls.TrackListener(rawLn, cfg, tracker)
 
 	srv := &mdns.Server{
 		Listener:     tlsLn,

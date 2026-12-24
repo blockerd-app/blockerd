@@ -29,6 +29,7 @@ import (
 	"github.com/blockerd-app/blockerd/internal/ext"
 	"github.com/blockerd-app/blockerd/internal/localdns"
 	"github.com/blockerd-app/blockerd/internal/model"
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 	"github.com/blockerd-app/blockerd/internal/relay"
 	"github.com/blockerd-app/blockerd/internal/secret"
 	"github.com/blockerd-app/blockerd/internal/store"
@@ -94,6 +95,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		dohTrustXFF         = flag.Bool("doh-trust-xff", envBool("BLOCKER_DOH_TRUST_XFF"), "DNS-over-HTTPS: trust X-Forwarded-For for client IP (only behind a trusted reverse proxy)")
 		dot                 = flag.Bool("dot", envBool("BLOCKER_DOT"), "enable DNS-over-TLS (RFC 7858) on -dot-addr")
 		dotAddr             = flag.String("dot-addr", env("BLOCKER_DOT_ADDR", ":853"), "DNS-over-TLS listen address")
+		pqTLS               = flag.String("pq-tls", env("BLOCKER_PQ_TLS", pqtls.ModeHybrid), "post-quantum TLS key exchange mode (NIST FIPS 203 ML-KEM): hybrid | strict")
 
 		syncFrom       = flag.String("sync-from", env("BLOCKER_SYNC_FROM", ""), "HA replica mode: Primary server base URL to sync rules/lists/categories from (e.g. https://primary:8553)")
 		syncToken      = flag.String("sync-token", env("BLOCKER_SYNC_TOKEN", ""), "HA sync bearer token (on Primary: dedicated read-only sync token; on Replica: token for Primary)")
@@ -301,10 +303,26 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		}
 		return dialer.DialContext(ctx, network, addr)
 	}
+	pqMode, err := pqtls.NormalizeMode(*pqTLS)
+	if err != nil {
+		log.Fatal(err)
+	}
+	pqExplicit := cliSet["pq-tls"] || os.Getenv("BLOCKER_PQ_TLS") != "" || cfgSet["pq-tls"]
+	dns.SetUpstreamPQMode(pqMode)
+	log.Printf("post-quantum tls ready: mode=%s standard=%q groups=%v", pqMode, pqtls.Standard, pqtls.SupportedGroupNames())
+
+	newHTTPTransport := func() *http.Transport {
+		return &http.Transport{
+			DialContext:       dialContext,
+			Proxy:             http.ProxyFromEnvironment,
+			TLSClientConfig:   pqtls.ClientConfig(pqMode),
+			ForceAttemptHTTP2: true,
+		}
+	}
 	mgr := &blocklist.Manager{
 		Store: st, Gravity: gravity, Matcher: matcher, Dir: filepath.Join(*dataDir, "lists"),
 		CatalogURL: *catCatalogURL,
-		Client:     &http.Client{Transport: &http.Transport{DialContext: dialContext, Proxy: http.ProxyFromEnvironment}},
+		Client:     &http.Client{Transport: newHTTPTransport()},
 	}
 
 	// Query pipeline: DNS handler -> (SQLite batch writer, SSE hub), never blocking.
@@ -345,7 +363,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 			Store:      st,
 			Matcher:    matcher,
 			Cache:      cache,
-			HTTPClient: &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{DialContext: dialContext, Proxy: http.ProxyFromEnvironment}},
+			HTTPClient: &http.Client{Timeout: 60 * time.Second, Transport: newHTTPTransport()},
 			ServerName: *name,
 			Version:    api.Version,
 		})
@@ -370,7 +388,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	}
 	alertMgr := alerts.NewManager(st, *name, &http.Client{
 		Timeout:   8 * time.Second,
-		Transport: &http.Transport{DialContext: dialContext, Proxy: http.ProxyFromEnvironment},
+		Transport: newHTTPTransport(),
 	})
 	alertMgr.Run(ctx)
 	mgr.OnListError = func(listURL, errMsg string) {
@@ -531,6 +549,9 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	if *dohAutocertCacheDir != "" {
 		encCfg.AutocertCacheDir = *dohAutocertCacheDir
 	}
+	if pqExplicit {
+		encCfg.PQMode = pqMode
+	}
 
 	if err := encMgr.Apply(encCfg); err != nil {
 		if *doh || *dot {
@@ -655,7 +676,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 			PrimaryURL:       primary,
 			Token:            strings.TrimSpace(*syncToken),
 			Interval:         *syncInterval,
-			Client:           &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DialContext: dialContext, Proxy: http.ProxyFromEnvironment}},
+			Client:           &http.Client{Timeout: 15 * time.Second, Transport: newHTTPTransport()},
 			Store:            st,
 			Mgr:              mgr,
 			DNS:              handler,

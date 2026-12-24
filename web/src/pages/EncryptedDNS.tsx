@@ -12,9 +12,10 @@ import {
   Lock,
   RefreshCw,
   Save,
+  ShieldCheck,
   Smartphone,
 } from 'lucide-react'
-import { api, EncryptedCertMode, EncryptedDNSConfig } from '../api'
+import { api, EncryptedCertMode, EncryptedDNSConfig, PQMode } from '../api'
 import { useToast } from '../components/Toast'
 import { copyToClipboard } from '../utils/clipboard'
 
@@ -33,6 +34,7 @@ const EMPTY_CFG: EncryptedDNSConfig = {
   cert_pem: '',
   key_pem: '',
   autocert_domain: '',
+  pq_mode: 'hybrid',
 }
 
 type MainView = 'config' | 'connect'
@@ -140,6 +142,7 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
 
   const st = statusQ.data
   const cert = st?.cert
+  const pqc = st?.pqc
   const dohURL = st?.doh_url || (cfg.hostname ? `https://${cfg.hostname}:8443/dns-query` : '')
   const dotHost = st?.dot_host || cfg.hostname || ''
   const anyRunning = !!(st?.doh_running || st?.dot_running)
@@ -162,6 +165,15 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
 
         <div className="enc-header-right">
           <div className="enc-live-pills">
+            {pqc?.ready && (
+              <span
+                className="enc-live-pill on"
+                title={`${pqc.standard}: ${(pqc.supported_groups || []).join(', ')}`}
+              >
+                <span className="status-dot" />
+                {pqc.mode === 'strict' ? 'PQ Strict' : 'PQ Ready'}
+              </span>
+            )}
             <span className={`enc-live-pill ${st?.doh_running ? 'on' : ''}`}>
               <span className="status-dot" />
               DoH {st?.doh_running ? 'On' : 'Off'}
@@ -443,13 +455,14 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
                       <>
                         <span className="badge badge-warning">Self-Signed Ready</span>
                         <span>
-                          <code>{cert.subject}</code> · {cert.days_left}d remaining (SANs:{' '}
-                          {st?.server_ips?.join(', ') || 'auto'})
+                          <code>{cert.subject}</code>
+                          {cert.key_alg ? ` · ${cert.key_alg}` : ''} · {cert.days_left}d remaining
+                          (SANs: {st?.server_ips?.join(', ') || 'auto'})
                         </span>
                       </>
                     ) : (
                       <span>
-                        A 10-year ECDSA certificate for <code>{cfg.hostname || 'this host'}</code>{' '}
+                        A 10-year ECDSA P-384 certificate for <code>{cfg.hostname || 'this host'}</code>{' '}
                         and <code>{st?.server_ips?.[0] || 'LAN IP'}</code> is created automatically
                         when you enable DoH or DoT.
                       </span>
@@ -550,6 +563,7 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
                     <CheckCircle2 size={14} style={{ color: 'var(--allow)' }} />
                     <span>
                       <strong>Trusted CA:</strong> {cert.issuer} · <code>{cert.subject}</code>
+                      {cert.key_alg ? ` · ${cert.key_alg}` : ''}
                       {typeof cert.days_left === 'number' && cert.days_left > 0
                         ? ` · ${cert.days_left}d left`
                         : ''}
@@ -557,6 +571,54 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
                   </div>
                 </div>
               )}
+
+              {/* Post-Quantum TLS Key Exchange (NIST FIPS 203 ML-KEM) */}
+              <div className="enc-pqc-row">
+                <div className="enc-pqc-info">
+                  <div className="enc-pqc-title">
+                    <ShieldCheck size={15} />
+                    <strong>Post-Quantum TLS</strong>
+                    <span className="badge badge-allow">
+                      {pqc?.standard || 'NIST FIPS 203 (ML-KEM)'}
+                    </span>
+                  </div>
+                  <div className="enc-pqc-meta">
+                    <span>
+                      Groups:{' '}
+                      <code>
+                        {(pqc?.supported_groups || ['X25519MLKEM768', 'SecP256r1MLKEM768', 'SecP384r1MLKEM1024']).join(
+                          ', '
+                        )}
+                      </code>
+                    </span>
+                    {pqc?.outbound?.last_curve && (
+                      <span>
+                        Upstream DoH: <code>{pqc.outbound.last_curve}</code>
+                        {pqc.outbound.last_tls_version ? ` (${pqc.outbound.last_tls_version})` : ''}
+                      </span>
+                    )}
+                    {pqc?.inbound?.last_curve && (
+                      <span>
+                        Inbound: <code>{pqc.inbound.last_curve}</code> ({pqc.inbound.pq_handshakes} PQ /{' '}
+                        {pqc.inbound.classical_handshakes} classical)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-field enc-pqc-select">
+                  <label>Key Exchange Mode</label>
+                  <select
+                    className="select-input"
+                    disabled={readOnly}
+                    value={cfg.pq_mode || 'hybrid'}
+                    onChange={(e) => setCfg({ ...cfg, pq_mode: e.target.value as PQMode })}
+                  >
+                    <option value="hybrid">Hybrid PQ + Fallback (Recommended)</option>
+                    <option value="strict">Strict PQ-Only (TLS 1.3 ML-KEM)</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             {/* Footer Action Row */}

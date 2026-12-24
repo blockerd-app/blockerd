@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/blockerd-app/blockerd/internal/pqtls"
 )
 
 const (
@@ -109,7 +111,14 @@ type Manager struct {
 
 func NewManager(st SettingsStore, serverName string, client *http.Client) *Manager {
 	if client == nil {
-		client = &http.Client{Timeout: 8 * time.Second}
+		client = &http.Client{
+			Timeout: 8 * time.Second,
+			Transport: &http.Transport{
+				Proxy:             http.ProxyFromEnvironment,
+				TLSClientConfig:   pqtls.ClientConfig(pqtls.ModeHybrid),
+				ForceAttemptHTTP2: true,
+			},
+		}
 	}
 	m := &Manager{
 		Store:      st,

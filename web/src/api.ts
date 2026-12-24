@@ -304,6 +304,23 @@ export type AlertsListResp = {
 };
 
 export type EncryptedCertMode = "files" | "pem" | "autocert" | "selfsigned";
+export type PQMode = "hybrid" | "strict";
+export type PQHandshakeStats = {
+  pq_handshakes: number;
+  classical_handshakes: number;
+  last_curve?: string;
+  last_tls_version?: string;
+  last_pq: boolean;
+  last_at?: string;
+};
+export type PQCStatus = {
+  ready: boolean;
+  mode: PQMode;
+  standard: string;
+  supported_groups: string[];
+  inbound: PQHandshakeStats;
+  outbound: PQHandshakeStats;
+};
 export type EncryptedDNSConfig = {
   hostname: string;
   doh_enabled: boolean;
@@ -320,11 +337,13 @@ export type EncryptedDNSConfig = {
   key_pem?: string;
   autocert_domain: string;
   autocert_cache_dir?: string;
+  pq_mode?: PQMode;
 };
 export type EncryptedCertInfo = {
   valid: boolean;
   subject?: string;
   issuer?: string;
+  key_alg?: string;
   dns_names?: string[];
   ips?: string[];
   not_after?: string;
@@ -345,6 +364,7 @@ export type EncryptedDNSStatus = {
   dot_host?: string;
   cert: EncryptedCertInfo;
   server_ips: string[];
+  pqc?: PQCStatus;
 };
 export type DebugRuleMatch = {
   id: number;
