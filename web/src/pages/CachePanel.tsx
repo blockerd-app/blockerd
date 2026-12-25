@@ -15,7 +15,10 @@ import {
   Search,
   RefreshCw,
   RotateCcw,
+  ChevronUp,
 } from 'lucide-react'
+
+const CACHE_OVERVIEW_STORAGE_KEY = 'blockerd.cache.overviewOpen'
 
 function formatTTL(sec: number): string {
   if (sec <= 0) return 'Stale'
@@ -37,6 +40,25 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
   const [host, setHost] = useState('')
   const [sub, setSub] = useState(false)
   const [confirmFlush, setConfirmFlush] = useState(false)
+  const [overviewOpen, setOverviewOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(CACHE_OVERVIEW_STORAGE_KEY)
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+  const toggleOverview = () => {
+    setOverviewOpen((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(CACHE_OVERVIEW_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   // Live cache browser filters & pagination
   const [searchInput, setSearchInput] = useState('')
@@ -117,79 +139,122 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
 
   return (
     <div className="cache-page">
-      {/* KPI Strip */}
-      <div className="cache-kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">Cached Entries</span>
-            <span className="kpi-icon kpi-icon-rules">
-              <Database size={16} />
+      {/* Unified Cache Overview KPI Panel */}
+      <section className={`panel overview-panel ${overviewOpen ? '' : 'collapsed'}`}>
+        <div className="qlog-insights-header">
+          <div className="qlog-insights-title-wrap">
+            <div className="qlog-insights-icon">
+              <Database size={15} />
+            </div>
+            <h3>Cache Overview</h3>
+            <span className="qlog-insights-meta">
+              {entries.toLocaleString()} entries ·{' '}
+              {totalLookups > 0 ? `${hitRate.toFixed(1)}% hit rate` : 'Warming up'}
             </span>
           </div>
-          <div className="kpi-value">{entries.toLocaleString()}</div>
-          <div className="kpi-footer">
-            <span className="kpi-subtext">
-              {utilPct.toFixed(1)}% of {capacity.toLocaleString()} max
-            </span>
-            <div className="mini-progress-bar">
-              <div className="mini-progress-fill fill-allow" style={{ width: `${Math.max(entries > 0 ? 3 : 0, utilPct)}%` }} />
+
+          <div className="qlog-insights-controls">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm qlog-insights-toggle"
+              disabled={info.isFetching}
+              onClick={() => info.refetch()}
+            >
+              <RefreshCw size={13} className={info.isFetching ? 'spin' : ''} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm qlog-insights-toggle"
+              onClick={toggleOverview}
+              aria-expanded={overviewOpen}
+            >
+              <ChevronUp size={14} className={`collapse-chevron ${overviewOpen ? '' : 'rotated'}`} />
+              <span>{overviewOpen ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`panel-collapse-body ${overviewOpen ? '' : 'is-collapsed'}`}
+          aria-hidden={!overviewOpen}
+        >
+          <div className="panel-collapse-inner">
+            <div className="cache-kpi-grid">
+              <div className="kpi-card">
+                <div className="kpi-header">
+                  <span className="kpi-title">Cached Entries</span>
+                  <span className="kpi-icon kpi-icon-rules">
+                    <Database size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value">{entries.toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {utilPct.toFixed(1)}% of {capacity.toLocaleString()} max
+                  </span>
+                  <div className="mini-progress-bar">
+                    <div className="mini-progress-fill fill-allow" style={{ width: `${Math.max(entries > 0 ? 3 : 0, utilPct)}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="kpi-card kpi-card-allow">
+                <div className="kpi-header">
+                  <span className="kpi-title">Cache Hit Rate</span>
+                  <span className="kpi-icon kpi-icon-cache">
+                    <Zap size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value text-allow">
+                  {totalLookups > 0 ? `${hitRate.toFixed(1)}%` : '–'}
+                </div>
+                <div className="kpi-footer">
+                  <span className="badge badge-allow">
+                    {(stats?.hits ?? 0).toLocaleString()} hits
+                  </span>
+                  <span className="kpi-subtext">
+                    {(stats?.misses ?? 0).toLocaleString()} misses
+                  </span>
+                </div>
+              </div>
+
+              <div className="kpi-card">
+                <div className="kpi-header">
+                  <span className="kpi-title">Cache Freshness</span>
+                  <span className="kpi-icon kpi-icon-allow">
+                    <Clock size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value">{(stats?.fresh ?? 0).toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {stats?.prefetch ?? 0} prefetch · {stats?.stale ?? 0} stale
+                  </span>
+                </div>
+              </div>
+
+              <div className="kpi-card">
+                <div className="kpi-header">
+                  <span className="kpi-title">Answer Types</span>
+                  <span className="kpi-icon kpi-icon-neutral">
+                    <Layers size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value">{(stats?.positive ?? 0).toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {stats?.negative ?? 0} negative ·{' '}
+                    {topTypes.length > 0
+                      ? topTypes.map(([k, v]) => `${k} ${v}`).join(' · ')
+                      : 'Warming up'}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-
-        <div className="kpi-card kpi-card-allow">
-          <div className="kpi-header">
-            <span className="kpi-title">Cache Hit Rate</span>
-            <span className="kpi-icon kpi-icon-cache">
-              <Zap size={16} />
-            </span>
-          </div>
-          <div className="kpi-value text-allow">
-            {totalLookups > 0 ? `${hitRate.toFixed(1)}%` : '–'}
-          </div>
-          <div className="kpi-footer">
-            <span className="badge badge-allow">
-              {(stats?.hits ?? 0).toLocaleString()} hits
-            </span>
-            <span className="kpi-subtext">
-              {(stats?.misses ?? 0).toLocaleString()} misses
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">Cache Freshness</span>
-            <span className="kpi-icon kpi-icon-allow">
-              <Clock size={16} />
-            </span>
-          </div>
-          <div className="kpi-value">{(stats?.fresh ?? 0).toLocaleString()}</div>
-          <div className="kpi-footer">
-            <span className="kpi-subtext">
-              {stats?.prefetch ?? 0} prefetch · {stats?.stale ?? 0} stale
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">Answer Types</span>
-            <span className="kpi-icon kpi-icon-neutral">
-              <Layers size={16} />
-            </span>
-          </div>
-          <div className="kpi-value">{(stats?.positive ?? 0).toLocaleString()}</div>
-          <div className="kpi-footer">
-            <span className="kpi-subtext">
-              {stats?.negative ?? 0} negative ·{' '}
-              {topTypes.length > 0
-                ? topTypes.map(([k, v]) => `${k} ${v}`).join(' · ')
-                : 'Warming up'}
-            </span>
-          </div>
-        </div>
-      </div>
+      </section>
 
       {/* Main Inspector & Controls Panel */}
       <section className="panel cache-panel">

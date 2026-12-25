@@ -25,7 +25,10 @@ import {
   WifiOff,
   Users,
   Radar,
+  ChevronUp,
 } from 'lucide-react'
+
+const CLIENTS_OVERVIEW_STORAGE_KEY = 'blockerd.clients.overviewOpen'
 
 type StatusFilter = 'all' | 'online' | 'offline' | 'paused'
 type ManageTab = 'overview' | 'categories' | 'rules' | 'access'
@@ -967,6 +970,25 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   const [view, setView] = useState<'devices' | 'groups'>('devices')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
+  const [overviewOpen, setOverviewOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(CLIENTS_OVERVIEW_STORAGE_KEY)
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+  const toggleOverview = () => {
+    setOverviewOpen((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(CLIENTS_OVERVIEW_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
   const [managedId, setManagedId] = useState<string | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
   const [addName, setAddName] = useState('')
@@ -1067,13 +1089,42 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
     let online = 0
     let offline = 0
     let paused = 0
+    let enrolled = 0
+    const groupedIds = new Set<string>()
+    for (const g of allGroups) {
+      for (const id of g.clients) groupedIds.add(id)
+    }
+    const catClientIds = new Set<string>()
+    for (const cat of allCats) {
+      if (!cat.enabled) continue
+      for (const id of cat.clients ?? []) catClientIds.add(id)
+    }
+    const ruleClientIds = new Set<string>()
+    for (const r of allRules) {
+      if (r.global) continue
+      for (const id of r.clients ?? []) ruleClientIds.add(id)
+    }
+    let customPolicies = 0
     for (const c of allClients) {
       if (c.online) online++
       else offline++
       if (c.paused) paused++
+      if (c.enrolled && !c.revoked) enrolled++
+      if (groupedIds.has(c.id) || catClientIds.has(c.id) || ruleClientIds.has(c.id)) {
+        customPolicies++
+      }
     }
-    return { all: allClients.length, online, offline, paused }
-  }, [allClients])
+    return {
+      all: allClients.length,
+      online,
+      offline,
+      paused,
+      protected: Math.max(0, allClients.length - paused),
+      enrolled,
+      customPolicies,
+      pending: (pending.data ?? []).length,
+    }
+  }, [allClients, allGroups, allCats, allRules, pending.data])
 
   const filteredClients = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -1098,7 +1149,150 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   const pager = useClientPagination(filteredClients, 'clients', 10)
 
   return (
-    <section className="panel">
+    <div className="clients-page">
+      {/* Unified Client Overview KPI Panel */}
+      <section className={`panel overview-panel ${overviewOpen ? '' : 'collapsed'}`}>
+        <div className="qlog-insights-header">
+          <div className="qlog-insights-title-wrap">
+            <div className="qlog-insights-icon">
+              <Laptop size={15} />
+            </div>
+            <h3>Client Overview</h3>
+            <span className="qlog-insights-meta">
+              {counts.all} {counts.all === 1 ? 'device' : 'devices'} · {counts.online} online ·{' '}
+              {allGroups.length} {allGroups.length === 1 ? 'group' : 'groups'}
+            </span>
+          </div>
+
+          <div className="qlog-insights-controls">
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm qlog-insights-toggle"
+                  disabled={discover.isPending}
+                  title="Probe LAN via mDNS, reverse PTR, Local DNS, and ARP/OUI vendor lookup"
+                  onClick={() => discover.mutate()}
+                >
+                  <Radar size={13} className={discover.isPending ? 'spin' : ''} />
+                  <span>{discover.isPending ? 'Discovering…' : 'Discover Devices'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm qlog-insights-toggle"
+                  onClick={() => setShowAddModal(true)}
+                >
+                  <Plus size={13} />
+                  <span>Add Client</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm qlog-insights-toggle"
+              onClick={toggleOverview}
+              aria-expanded={overviewOpen}
+            >
+              <ChevronUp size={14} className={`collapse-chevron ${overviewOpen ? '' : 'rotated'}`} />
+              <span>{overviewOpen ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`panel-collapse-body ${overviewOpen ? '' : 'is-collapsed'}`}
+          aria-hidden={!overviewOpen}
+        >
+          <div className="panel-collapse-inner">
+            <div className="intel-kpi-grid">
+              <button
+                type="button"
+                className={`kpi-card kpi-card-clickable ${view === 'devices' && statusFilter === 'online' ? 'kpi-card-active' : ''}`}
+                onClick={() => {
+                  setView('devices')
+                  setStatusFilter(statusFilter === 'online' ? 'all' : 'online')
+                  pager.resetPage()
+                }}
+              >
+                <div className="kpi-header">
+                  <span className="kpi-title">Active Online</span>
+                  <span className="kpi-icon kpi-icon-allow">
+                    <Wifi size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value text-allow">{counts.online.toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {counts.offline} offline · {counts.all} total
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className={`kpi-card kpi-card-clickable ${view === 'devices' && statusFilter === 'paused' ? 'kpi-card-active' : ''}`}
+                onClick={() => {
+                  setView('devices')
+                  setStatusFilter(counts.paused > 0 && statusFilter !== 'paused' ? 'paused' : 'all')
+                  pager.resetPage()
+                }}
+              >
+                <div className="kpi-header">
+                  <span className="kpi-title">Protected Devices</span>
+                  <span className={`kpi-icon ${counts.paused > 0 ? 'kpi-icon-block' : 'kpi-icon-neutral'}`}>
+                    <Shield size={16} />
+                  </span>
+                </div>
+                <div className={`kpi-value ${counts.paused > 0 ? '' : 'text-allow'}`}>
+                  {counts.protected.toLocaleString()}
+                </div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {counts.paused > 0 ? `${counts.paused} paused right now` : 'All devices filtered'}
+                  </span>
+                </div>
+              </button>
+
+              <div className="kpi-card">
+                <div className="kpi-header">
+                  <span className="kpi-title">Custom Policies</span>
+                  <span className="kpi-icon kpi-icon-rules">
+                    <SlidersHorizontal size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value">{counts.customPolicies.toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {allCats.filter((c) => c.enabled).length} categories · {allRules.length} rules
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={`kpi-card kpi-card-clickable ${view === 'groups' ? 'kpi-card-active' : ''}`}
+                onClick={() => setView(view === 'groups' ? 'devices' : 'groups')}
+              >
+                <div className="kpi-header">
+                  <span className="kpi-title">Groups &amp; Enrolled</span>
+                  <span className="kpi-icon kpi-icon-cache">
+                    <Users size={16} />
+                  </span>
+                </div>
+                <div className="kpi-value">{allGroups.length.toLocaleString()}</div>
+                <div className="kpi-footer">
+                  <span className="kpi-subtext">
+                    {counts.enrolled} enrolled
+                    {counts.pending > 0 ? ` · ${counts.pending} pending` : ''}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel">
       <div className="panel-header">
         <div className="panel-title-group">
           <div className="panel-icon-badge">
@@ -1223,24 +1417,6 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
               </button>
             )}
           </div>
-          {!readOnly && (
-            <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={discover.isPending}
-                title="Probe LAN via mDNS, reverse PTR, Local DNS, and ARP/OUI vendor lookup"
-                onClick={() => discover.mutate()}
-              >
-                <Radar size={14} className={discover.isPending ? 'spin' : ''} />
-                <span>{discover.isPending ? 'Discovering…' : 'Discover Devices'}</span>
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
-                <Plus size={14} />
-                <span>Add Client</span>
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -1445,6 +1621,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
           </div>
         </div>
       </Modal>
-    </section>
+      </section>
+    </div>
   )
 }

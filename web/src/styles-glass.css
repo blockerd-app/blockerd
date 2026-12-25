@@ -9,6 +9,11 @@
   --muted: #8d99ae;
   --line: #e2e8f0;
   --line-subtle: #edf2f7;
+  --line-strong: #cbd5e1;
+  --panel-2: var(--panel-card);
+  --text: var(--ink);
+  --text-dim: var(--ink-secondary);
+  --glass-hover: var(--panel-hover);
 
   /* Custom Pastel Accent Mappings */
   --allow: #528b82; /* Soft muted teal derived from sage harmony */
@@ -32,12 +37,14 @@
   --shadow-lg: 0 16px 28px -4px rgba(43, 45, 66, 0.09);
 
   --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-md: 10px;
+  --radius-lg: 20px;
   --radius-full: 9999px;
 
-  /* Centralized vertical & grid spacing between top-level panels across all tabs */
+  /* Centralized vertical & grid spacing + concentric nested-card geometry */
   --panel-gap: 16px;
+  --panel-inset: 12px;
+  --radius-inner: calc(var(--radius-lg) - var(--panel-inset));
   --header-control-h: 34px;
 
   /* Centralized sleek scrollbar tokens (used globally across panels, tables, modals & lists) */
@@ -63,6 +70,11 @@
   --muted: #8a93a8;
   --line: #2e344a;
   --line-subtle: #24293d;
+  --line-strong: #434b6b;
+  --panel-2: var(--panel-card);
+  --text: var(--ink);
+  --text-dim: var(--ink-secondary);
+  --glass-hover: var(--panel-hover);
 
   /* Pastel Glow Accents in Dark Mode */
   --allow: #cbd3ad; /* Sage green pastel */
@@ -98,6 +110,7 @@
     --muted: #8a93a8;
     --line: #2e344a;
     --line-subtle: #24293d;
+    --line-strong: #434b6b;
 
     --allow: #cbd3ad;
     --allow-hover: #e2e8cc;
@@ -479,7 +492,7 @@ a:not(.btn):focus-visible {
   flex-wrap: nowrap;
   align-items: center;
   gap: clamp(2px, 0.35vw, 5px);
-  padding: 6px 12px;
+  padding: 8px var(--panel-inset);
   background: color-mix(in srgb, var(--panel-2) 70%, transparent);
   border-top: 1px solid var(--line);
   overflow-x: hidden;
@@ -813,7 +826,7 @@ a:not(.btn):focus-visible {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 24px;
+  padding: 20px;
   box-shadow: var(--shadow-sm);
   margin-bottom: 0;
 }
@@ -829,6 +842,7 @@ a:not(.btn):focus-visible {
 .local-dns-page > .panel + .panel,
 .cache-page > .panel + .panel,
 .intel-page > .panel + .panel,
+.clients-page > .panel + .panel,
 .qlog-page > .panel + .panel,
 .upstreams-layout > .panel + .panel,
 .sso-stack > .panel + .panel {
@@ -8320,7 +8334,8 @@ input.small {
 }
 
 /* ── Query Log Insights (2D Donut Breakdown Panel) ───────────────────────── */
-.qlog-page {
+.qlog-page,
+.clients-page {
   display: flex;
   flex-direction: column;
   gap: var(--panel-gap);
@@ -8328,25 +8343,58 @@ input.small {
 
 .qlog-insights-panel,
 .overview-panel {
-  padding: 16px 20px;
+  padding: var(--panel-inset);
   transition: padding 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qlog-insights-panel.collapsed,
 .overview-panel.collapsed {
-  padding: 12px 20px;
+  padding: var(--panel-inset);
+}
+
+.overview-panel .kpi-grid,
+.overview-panel .intel-kpi-grid,
+.overview-panel .cache-kpi-grid {
+  gap: var(--panel-inset);
 }
 
 .overview-panel .kpi-card {
   background: var(--panel-2);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-inner);
   box-shadow: none;
+}
+
+.overview-panel .digest-card,
+.overview-panel .intel-settings-card {
+  border-radius: var(--radius-inner);
+}
+
+.overview-panel .intel-settings-grid {
+  gap: var(--panel-inset);
+  margin-top: var(--panel-inset);
+}
+
+.overview-panel .digest-card {
+  margin-top: var(--panel-inset);
 }
 
 .overview-panel .kpi-card:hover {
   transform: none;
   border-color: var(--line-strong);
   box-shadow: var(--shadow-xs);
+}
+
+.kpi-card-clickable {
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+}
+
+.kpi-card-clickable.kpi-card-active {
+  border-color: var(--allow);
+  background: color-mix(in srgb, var(--allow) 8%, var(--panel-2));
 }
 
 .overview-live-pill {
@@ -8366,7 +8414,7 @@ input.small {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  margin-top: 14px;
+  margin-top: var(--panel-inset);
   transition:
     grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.2s ease,
@@ -8401,6 +8449,7 @@ input.small {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding: 2px 4px;
 }
 
 .qlog-insights-title-wrap {
@@ -8472,13 +8521,13 @@ input.small {
 .qlog-insights-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--panel-inset);
 }
 
 .qlog-donut-card {
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-inner);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
