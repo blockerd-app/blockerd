@@ -23,7 +23,7 @@ BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedde
 - **Live DNS Cache Inspector:** Dedicated **Settings → DNS Cache** dashboard showing cache utilization, hit rate, freshness (`fresh` / `prefetch` / `stale`), top cache-hit domains, live TTL countdowns, and 1-click per-record or full-cache eviction.
 - **Per-Client Controls & Auto-Discovery:** Automatic LAN hostname, MAC address, and IEEE OUI device-vendor discovery (via Local DNS, mDNS reverse PTR, router PTR, and ARP/neighbor tables with randomized Private MAC detection), smart device icons, per-client pause/resume, per-client category toggles, and per-client allow/deny overrides.
 - **1-Click Pi-hole & AdGuard Home Importer:** Drag-and-drop migration in **Settings → Backup & Restore** supporting Pi-hole v5 Teleporter (`.tar.gz`), Pi-hole v6 Teleporter (`.zip` with `gravity.db` + `pihole.toml`), `custom.list`, and `AdGuardHome.yaml` with automatic dry-run preview before merging blocklists, allow/deny rules, Local DNS records, and named clients.
-- **Custom Local DNS & LAN Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, wildcard, and automatic `PTR` records, conditional LAN/router forwarding, and `.local` mDNS resolution.
+- **Custom Local DNS & Multi-Rule Conditional Forwarding:** Authoritative local `A`, `AAAA`, `CNAME`, wildcard, and automatic `PTR` records, `.local` mDNS resolution, and multiple named split-DNS forwarding rules mapping domains or CIDR subnets (`192.168.50.0/24`, `fd00:1::/48`) to up to 4 failover DNS servers with quick-start templates (Corporate VPN, Homelab, Tailscale MagicDNS, Active Directory) and a live forwarding tester.
 - **Real-Time Query Inspection & Retention:** Live SSE query stream, per-client filter, upstream/DoH/answer tooltips, configurable auto-retention, instant date-range or full log clearing, and paginated lists with customizable rows-per-page.
 - **SQLite or PostgreSQL Storage:** Zero-config embedded SQLite out of the box, or switch to PostgreSQL (`-db-url`) for multi-million-row home labs and shared multi-node deployments (with built-in SQLite → PostgreSQL migration via `-migrate-from`).
 - **Encrypted DNS (DoT `:853`, DoH `/dns-query` & Apple `.mobileconfig`):** Live-configurable RFC 7858 DNS-over-TLS and RFC 8484 DNS-over-HTTPS listeners in **Settings → Encrypted DNS** with 4 certificate modes (Self-Signed LAN, hot-reloaded Cert Files, Paste PEM, Let's Encrypt TLS-ALPN-01), 1-click iOS/iPadOS/macOS `.mobileconfig` profile generator (with optional Home Wi-Fi SSID scoping), and Android Private DNS / Browser guides.
@@ -56,7 +56,7 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | Encrypted DNS (DoT `:853`, DoH UI & iOS/macOS `.mobileconfig` Generator) | Yes | Yes |
 | Alert Webhooks (Slack, Discord, ntfy, Gotify & Generic JSON) | Yes | Yes |
 | Post-Quantum Ready TLS (NIST FIPS 203 ML-KEM Hybrid & Strict Modes) | Yes | Yes |
-| Custom Local DNS, LAN Forwarding & mDNS | Yes | Yes |
+| Custom Local DNS, Multi-Rule Conditional Forwarding (Domains/Subnets + Failover) & mDNS | Yes | Yes |
 | Query Inspection Log, Client Filter, Retention & Cleanup | Yes | Yes |
 | SQLite & PostgreSQL (`-db-url`) Backends | Yes | Yes |
 | Primary / Replica High Availability Sync | Yes | Yes |

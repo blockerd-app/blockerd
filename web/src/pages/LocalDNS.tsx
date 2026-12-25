@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, LocalDNSConfig, LocalDNSRecord } from "../api";
 import { useToast } from "../components/Toast";
 import Pagination, { useClientPagination } from "../components/Pagination";
-import { Globe, Plus, Search, Trash2, Network, Save, Info } from "lucide-react";
+import ForwardingRules from "../components/ForwardingRules";
+import { Globe, Plus, Search, Trash2, Save, Info, X } from "lucide-react";
 
 type RecordType = "A" | "AAAA" | "CNAME";
+type LocalDNSTab = "records" | "forwarding" | "lan";
 
 const VALUE_PLACEHOLDER: Record<RecordType, string> = {
   A: "10.0.2.50",
@@ -16,6 +18,9 @@ const VALUE_PLACEHOLDER: Record<RecordType, string> = {
 export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
+
+  const [tab, setTab] = useState<LocalDNSTab>("records");
+  const [showAddRecord, setShowAddRecord] = useState(false);
 
   // New record form state
   const [name, setName] = useState("");
@@ -28,7 +33,7 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | RecordType>("ALL");
 
-  // LAN / Conditional forwarding config state
+  // LAN / Router forwarding config state
   const [upstream, setUpstream] = useState("");
   const [domainsText, setDomainsText] = useState("lan, home, home.arpa, localdomain");
   const [reverse, setReverse] = useState(true);
@@ -63,6 +68,7 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
       setName("");
       setValue("");
       setComment("");
+      setShowAddRecord(false);
       toast.success(`Added ${created.name} (${created.type} → ${created.value})`);
     },
     onError: (err: Error) => {
@@ -88,7 +94,7 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
       qc.setQueryData(["local-dns-config"], saved);
       qc.invalidateQueries({ queryKey: ["cache"] });
       setCfgDirty(false);
-      toast.success("Saved LAN & conditional forwarding settings");
+      toast.success("Saved LAN & mDNS settings");
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to save LAN DNS settings");
@@ -96,6 +102,7 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
   });
 
   const records = recordsQ.data ?? [];
+  const enabledRules = (configQ.data?.rules ?? []).filter((r) => r.enabled).length;
   const qLower = search.trim().toLowerCase();
   const filtered = records.filter((r) => {
     if (typeFilter !== "ALL" && r.type !== typeFilter) return false;
@@ -133,357 +140,460 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
       .map((d) => d.trim())
       .filter(Boolean);
     saveConfig.mutate({
+      ...(configQ.data ?? {}),
       upstream: upstream.trim(),
       domains,
       reverse,
       single_label: singleLabel,
       mdns,
+      rules: configQ.data?.rules ?? [],
     });
   };
 
   return (
-    <div className="local-dns-page">
-      {/* Custom Local DNS Records */}
-      <section className="panel">
-        <div className="panel-header">
-          <div className="panel-title-group">
-            <div className="panel-icon-badge">
-              <Globe size={18} />
-            </div>
-            <div>
-              <h2>Local DNS Records</h2>
-              <p className="panel-subtitle">
-                Map custom domains (<code>nas.lan</code>, <code>*.apps.lan</code>) to local IPv4, IPv6, or CNAME targets with automatic reverse PTR lookups.
-              </p>
-            </div>
+    <section className="panel">
+      {/* Unified Header + Status Pills + Segmented Sub-Tabs */}
+      <div className="panel-header">
+        <div className="panel-title-group">
+          <div className="panel-icon-badge">
+            <Globe size={18} />
+          </div>
+          <div>
+            <h2>Local DNS</h2>
+            <p className="panel-subtitle">
+              Custom LAN records, split-DNS forwarding rules, and <code>*.local</code> discovery
+            </p>
           </div>
         </div>
 
-        {!readOnly && (
-          <form onSubmit={submitRecord} className="local-dns-form">
-            <div className="local-dns-form-grid">
-              <input
-                type="text"
-                className="form-input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Domain (e.g. nas.lan or *.apps.lan)"
-                aria-label="Local domain name"
-                disabled={addRecord.isPending}
-              />
-              <select
-                className="select-input"
-                value={recType}
-                onChange={(e) => setRecType(e.target.value as RecordType)}
-                aria-label="Record type"
-                disabled={addRecord.isPending}
-              >
-                <option value="A">A (IPv4)</option>
-                <option value="AAAA">AAAA (IPv6)</option>
-                <option value="CNAME">CNAME (Alias)</option>
-              </select>
-              <input
-                type="text"
-                className="form-input"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder={VALUE_PLACEHOLDER[recType]}
-                aria-label="Target IP or hostname"
-                disabled={addRecord.isPending}
-              />
-              <input
-                type="number"
-                className="form-input local-dns-ttl"
-                value={ttl}
-                onChange={(e) => setTtl(e.target.value)}
-                min={1}
-                max={604800}
-                placeholder="TTL"
-                title="TTL in seconds (default 300)"
-                aria-label="TTL seconds"
-                disabled={addRecord.isPending}
-              />
-              <input
-                type="text"
-                className="form-input"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Note (optional)"
-                aria-label="Optional comment"
-                maxLength={200}
-                disabled={addRecord.isPending}
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={addRecord.isPending || !name.trim() || !value.trim()}
-              >
-                <Plus size={14} />
-                <span>Add record</span>
-              </button>
-            </div>
-          </form>
-        )}
-
-        <div style={{ marginTop: 18 }}>
-          <div className="table-toolbar">
-            <div className="rules-toolbar-title">
-              <span>Custom Records</span>
-              <span className="rules-toolbar-count">
-                {filtered.length === records.length
-                  ? `${records.length}`
-                  : `${filtered.length} of ${records.length}`}
-              </span>
-            </div>
-            <div className="rules-toolbar-controls">
-              <div className="search-input-wrapper">
-                <Search size={14} className="search-icon" />
-                <input
-                  type="text"
-                  className="search-input"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    pager.resetPage();
-                  }}
-                  placeholder="Search domains, IPs, notes…"
-                  aria-label="Search local DNS records"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    className="clear-search-btn"
-                    onClick={() => {
-                      setSearch("");
-                      pager.resetPage();
-                    }}
-                    aria-label="Clear search"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-              <select
-                className="select-input"
-                value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value as "ALL" | RecordType);
-                  pager.resetPage();
-                }}
-                aria-label="Filter by record type"
-              >
-                <option value="ALL">All Types</option>
-                <option value="A">A (IPv4)</option>
-                <option value="AAAA">AAAA (IPv6)</option>
-                <option value="CNAME">CNAME</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="modern-table">
-              <thead>
-                <tr>
-                  <th>Domain</th>
-                  <th>Type</th>
-                  <th>Target</th>
-                  <th>TTL</th>
-                  <th>Note</th>
-                  {!readOnly && <th className="text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {recordsQ.isLoading ? (
-                  <tr>
-                    <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
-                      Loading local DNS records…
-                    </td>
-                  </tr>
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
-                      {records.length === 0
-                        ? "No custom local DNS records yet. Add a domain like nas.lan → 10.0.2.50 above."
-                        : "No records match the current filter."}
-                    </td>
-                  </tr>
-                ) : (
-                  pager.pageItems.map((rec) => (
-                    <tr key={rec.id}>
-                      <td className="domain cell-domain">
-                        <code>{rec.name}</code>
-                      </td>
-                      <td>
-                        <span className={`qtype-badge local-dns-type-${rec.type.toLowerCase()}`}>
-                          {rec.type}
-                        </span>
-                      </td>
-                      <td className="cell-domain">
-                        <code>{rec.value}</code>
-                      </td>
-                      <td className="local-dns-muted">{rec.ttl ?? 300}s</td>
-                      <td className="local-dns-muted">{rec.comment || "—"}</td>
-                      {!readOnly && (
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            className="btn-icon-table ghost"
-                            title="Delete record"
-                            aria-label={`Delete ${rec.name}`}
-                            disabled={deleteRecord.isPending}
-                            onClick={() => deleteRecord.mutate(rec)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            page={pager.page}
-            pageSize={pager.pageSize}
-            total={pager.total}
-            onPageChange={pager.setPage}
-            onPageSizeChange={pager.setPageSize}
-          />
-        </div>
-      </section>
-
-      {/* LAN Discovery & Conditional Forwarding */}
-      <section className="panel">
-        <div className="panel-header">
-          <div className="panel-title-group">
-            <div className="panel-icon-badge">
-              <Network size={18} />
-            </div>
-            <div>
-              <h2>LAN Discovery &amp; Conditional Forwarding</h2>
-              <p className="panel-subtitle">
-                Configure <code>*.local</code> multicast DNS and optional conditional forwarding for local LAN zones.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={submitConfig} className="local-dns-config-form">
-          <div className="local-dns-toggle-grid">
-            <label className="local-dns-toggle-card">
-              <input
-                type="checkbox"
-                checked={mdns}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setMdns(e.target.checked);
-                  setCfgDirty(true);
-                }}
-              />
-              <div>
-                <div className="local-dns-toggle-title">
-                  Resolve <code>*.local</code> via mDNS
-                </div>
-                <div className="local-dns-toggle-desc">
-                  Answer Bonjour / Avahi hostnames (e.g. <code>raspi-400.local</code>) on your LAN.
-                </div>
-              </div>
-            </label>
-
-            <label className="local-dns-toggle-card">
-              <input
-                type="checkbox"
-                checked={singleLabel}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setSingleLabel(e.target.checked);
-                  setCfgDirty(true);
-                }}
-              />
-              <div>
-                <div className="local-dns-toggle-title">Keep single-label names local</div>
-                <div className="local-dns-toggle-desc">
-                  Forward bare hostnames (e.g. <code>nas</code>) to the LAN upstream below, or stop them from leaking to public DNS.
-                </div>
-              </div>
-            </label>
-
-            <label className="local-dns-toggle-card">
-              <input
-                type="checkbox"
-                checked={reverse}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setReverse(e.target.checked);
-                  setCfgDirty(true);
-                }}
-              />
-              <div>
-                <div className="local-dns-toggle-title">Forward private reverse PTR lookups</div>
-                <div className="local-dns-toggle-desc">
-                  Send private RFC 1918 reverse lookups (<code>10.x</code>, <code>192.168.x</code>, <code>172.16-31.x</code>) to the LAN upstream when configured.
-                </div>
-              </div>
-            </label>
-          </div>
-
-          <div className="local-dns-cf-fields">
-            <div className="form-field">
-              <label htmlFor="local-dns-upstream">Conditional Forwarding Upstream IP (optional)</label>
-              <input
-                id="local-dns-upstream"
-                type="text"
-                className="form-input"
-                value={upstream}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setUpstream(e.target.value);
-                  setCfgDirty(true);
-                }}
-                placeholder="Leave blank to disable, or enter router IP (e.g. 10.0.2.1)"
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="local-dns-domains">Local LAN Domains (comma-separated)</label>
-              <input
-                id="local-dns-domains"
-                type="text"
-                className="form-input"
-                value={domainsText}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setDomainsText(e.target.value);
-                  setCfgDirty(true);
-                }}
-                placeholder="lan, home, home.arpa, localdomain"
-              />
-            </div>
-          </div>
-
-          <div className="local-dns-info-note">
-            <Info size={14} />
-            <span>
-              Only set a Conditional Forwarding upstream if that router/server answers LAN names locally without forwarding them back to BlockerD (BlockerD also automatically guards against forwarding loops).
+        <div className="enc-header-right">
+          <div className="enc-live-pills">
+            <span className={`enc-live-pill ${records.length > 0 ? "on" : ""}`}>
+              <span className="status-dot" />
+              {records.length} {records.length === 1 ? "Record" : "Records"}
+            </span>
+            <span className={`enc-live-pill ${enabledRules > 0 ? "on" : ""}`}>
+              <span className="status-dot" />
+              {enabledRules} {enabledRules === 1 ? "Rule" : "Rules"}
+            </span>
+            <span className={`enc-live-pill ${mdns ? "on" : ""}`}>
+              <span className="status-dot" />
+              mDNS {mdns ? "On" : "Off"}
             </span>
           </div>
 
-          {!readOnly && (
-            <div className="local-dns-actions">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={saveConfig.isPending || !cfgDirty}
-              >
-                <Save size={14} />
-                <span>{saveConfig.isPending ? "Saving…" : "Save LAN settings"}</span>
-              </button>
+          <div className="segmented-control" role="tablist" aria-label="Local DNS sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "records"}
+              className={`segment-btn ${tab === "records" ? "active" : ""}`}
+              onClick={() => setTab("records")}
+            >
+              Records
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "forwarding"}
+              className={`segment-btn ${tab === "forwarding" ? "active" : ""}`}
+              onClick={() => setTab("forwarding")}
+            >
+              Forwarding
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "lan"}
+              className={`segment-btn ${tab === "lan" ? "active" : ""}`}
+              onClick={() => setTab("lan")}
+            >
+              LAN &amp; mDNS
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div key={tab} className="view-fade">
+        {tab === "records" && (
+          <div className="ldns-section">
+            {showAddRecord && !readOnly && (
+              <form onSubmit={submitRecord} className="ldns-add-card">
+                <div className="ldns-add-head">
+                  <strong>New Local DNS Record</strong>
+                  <span className="cf-muted">
+                    Automatic reverse PTR records are generated for A and AAAA entries.
+                  </span>
+                </div>
+                <div className="ldns-add-grid">
+                  <div className="form-field">
+                    <label htmlFor="ldns-name">Domain</label>
+                    <input
+                      id="ldns-name"
+                      type="text"
+                      className="form-input"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="nas.lan or *.apps.lan"
+                      disabled={addRecord.isPending}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="ldns-type">Type</label>
+                    <select
+                      id="ldns-type"
+                      className="select-input"
+                      value={recType}
+                      onChange={(e) => setRecType(e.target.value as RecordType)}
+                      disabled={addRecord.isPending}
+                    >
+                      <option value="A">A (IPv4)</option>
+                      <option value="AAAA">AAAA (IPv6)</option>
+                      <option value="CNAME">CNAME (Alias)</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="ldns-val">Target</label>
+                    <input
+                      id="ldns-val"
+                      type="text"
+                      className="form-input"
+                      value={value}
+                      onChange={(e) => setValue(e.target.value)}
+                      placeholder={VALUE_PLACEHOLDER[recType]}
+                      disabled={addRecord.isPending}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="ldns-ttl">TTL (sec)</label>
+                    <input
+                      id="ldns-ttl"
+                      type="number"
+                      className="form-input"
+                      value={ttl}
+                      onChange={(e) => setTtl(e.target.value)}
+                      min={1}
+                      max={604800}
+                      placeholder="300"
+                      disabled={addRecord.isPending}
+                    />
+                  </div>
+                  <div className="form-field ldns-note-field">
+                    <label htmlFor="ldns-comment">Note (optional)</label>
+                    <input
+                      id="ldns-comment"
+                      type="text"
+                      className="form-input"
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="e.g. Synology NAS"
+                      maxLength={200}
+                      disabled={addRecord.isPending}
+                    />
+                  </div>
+                </div>
+                <div className="cf-editor-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setShowAddRecord(false)}
+                  >
+                    <X size={14} />
+                    <span>Cancel</span>
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={addRecord.isPending || !name.trim() || !value.trim()}
+                  >
+                    <Plus size={14} />
+                    <span>{addRecord.isPending ? "Adding…" : "Add record"}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div>
+              <div className="table-toolbar">
+                <div className="rules-toolbar-title">
+                  <span>Custom Records</span>
+                  <span className="rules-toolbar-count">
+                    {filtered.length === records.length
+                      ? `${records.length}`
+                      : `${filtered.length} of ${records.length}`}
+                  </span>
+                </div>
+                <div className="rules-toolbar-controls">
+                  <div className="search-input-wrapper">
+                    <Search size={14} className="search-icon" />
+                    <input
+                      type="text"
+                      className="search-input"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        pager.resetPage();
+                      }}
+                      placeholder="Search domains, IPs, notes…"
+                      aria-label="Search local DNS records"
+                    />
+                    {search && (
+                      <button
+                        type="button"
+                        className="clear-search-btn"
+                        onClick={() => {
+                          setSearch("");
+                          pager.resetPage();
+                        }}
+                        aria-label="Clear search"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    className="select-input"
+                    value={typeFilter}
+                    onChange={(e) => {
+                      setTypeFilter(e.target.value as "ALL" | RecordType);
+                      pager.resetPage();
+                    }}
+                    aria-label="Filter by record type"
+                  >
+                    <option value="ALL">All Types</option>
+                    <option value="A">A (IPv4)</option>
+                    <option value="AAAA">AAAA (IPv6)</option>
+                    <option value="CNAME">CNAME</option>
+                  </select>
+                  {!readOnly && !showAddRecord && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => setShowAddRecord(true)}
+                    >
+                      <Plus size={14} />
+                      <span>Add record</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="table-responsive">
+                <table className="modern-table">
+                  <thead>
+                    <tr>
+                      <th>Domain</th>
+                      <th>Type</th>
+                      <th>Target</th>
+                      <th>TTL</th>
+                      <th>Note</th>
+                      {!readOnly && <th className="text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recordsQ.isLoading ? (
+                      <tr>
+                        <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
+                          Loading local DNS records…
+                        </td>
+                      </tr>
+                    ) : filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
+                          {records.length === 0
+                            ? "No custom local DNS records yet. Click “Add record” to map a domain like nas.lan → 10.0.2.50."
+                            : "No records match the current filter."}
+                        </td>
+                      </tr>
+                    ) : (
+                      pager.pageItems.map((rec) => (
+                        <tr key={rec.id}>
+                          <td className="domain cell-domain">
+                            <code>{rec.name}</code>
+                          </td>
+                          <td>
+                            <span className={`qtype-badge local-dns-type-${rec.type.toLowerCase()}`}>
+                              {rec.type}
+                            </span>
+                          </td>
+                          <td className="cell-domain">
+                            <code>{rec.value}</code>
+                          </td>
+                          <td className="local-dns-muted">{rec.ttl ?? 300}s</td>
+                          <td className="local-dns-muted">{rec.comment || "—"}</td>
+                          {!readOnly && (
+                            <td className="text-right">
+                              <button
+                                type="button"
+                                className="btn-icon-table ghost"
+                                title="Delete record"
+                                aria-label={`Delete ${rec.name}`}
+                                disabled={deleteRecord.isPending}
+                                onClick={() => deleteRecord.mutate(rec)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <Pagination
+                page={pager.page}
+                pageSize={pager.pageSize}
+                total={pager.total}
+                onPageChange={pager.setPage}
+                onPageSizeChange={pager.setPageSize}
+              />
             </div>
-          )}
-        </form>
-      </section>
-    </div>
+          </div>
+        )}
+
+        {tab === "forwarding" && (
+          <ForwardingRules config={configQ.data} readOnly={readOnly} embedded />
+        )}
+
+        {tab === "lan" && (
+          <form onSubmit={submitConfig} className="ldns-section">
+            <div className="ldns-switch-list">
+              <div className="ldns-switch-row">
+                <div>
+                  <div className="local-dns-toggle-title">
+                    Resolve <code>*.local</code> via mDNS
+                  </div>
+                  <div className="local-dns-toggle-desc">
+                    Answer Bonjour / Avahi hostnames (e.g. <code>raspi-400.local</code>) on your LAN.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mdns}
+                  aria-label="Resolve .local via mDNS"
+                  disabled={readOnly}
+                  className={`switch-toggle ${mdns ? "on" : ""}`}
+                  onClick={() => {
+                    setMdns((v) => !v);
+                    setCfgDirty(true);
+                  }}
+                >
+                  <span className="switch-thumb" />
+                </button>
+              </div>
+
+              <div className="ldns-switch-row">
+                <div>
+                  <div className="local-dns-toggle-title">Keep single-label names local</div>
+                  <div className="local-dns-toggle-desc">
+                    Forward bare hostnames (e.g. <code>nas</code>) to the LAN router upstream below, or keep them from leaking to public DNS.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={singleLabel}
+                  aria-label="Keep single-label names local"
+                  disabled={readOnly}
+                  className={`switch-toggle ${singleLabel ? "on" : ""}`}
+                  onClick={() => {
+                    setSingleLabel((v) => !v);
+                    setCfgDirty(true);
+                  }}
+                >
+                  <span className="switch-thumb" />
+                </button>
+              </div>
+
+              <div className="ldns-switch-row">
+                <div>
+                  <div className="local-dns-toggle-title">Forward private reverse PTR lookups</div>
+                  <div className="local-dns-toggle-desc">
+                    Send private RFC 1918 reverse lookups (<code>10.x</code>, <code>192.168.x</code>, <code>172.16–31.x</code>) to the LAN router upstream when configured.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={reverse}
+                  aria-label="Forward private reverse PTR lookups"
+                  disabled={readOnly}
+                  className={`switch-toggle ${reverse ? "on" : ""}`}
+                  onClick={() => {
+                    setReverse((v) => !v);
+                    setCfgDirty(true);
+                  }}
+                >
+                  <span className="switch-thumb" />
+                </button>
+              </div>
+            </div>
+
+            <div className="enc-block">
+              <div className="local-dns-cf-fields">
+                <div className="form-field">
+                  <label htmlFor="local-dns-upstream">Default LAN Router Upstream IP (optional)</label>
+                  <input
+                    id="local-dns-upstream"
+                    type="text"
+                    className="form-input"
+                    value={upstream}
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      setUpstream(e.target.value);
+                      setCfgDirty(true);
+                    }}
+                    placeholder="Leave blank to disable, or enter router IP (e.g. 10.0.2.1)"
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="local-dns-domains">Local LAN Domains (comma-separated)</label>
+                  <input
+                    id="local-dns-domains"
+                    type="text"
+                    className="form-input"
+                    value={domainsText}
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      setDomainsText(e.target.value);
+                      setCfgDirty(true);
+                    }}
+                    placeholder="lan, home, home.arpa, localdomain"
+                  />
+                </div>
+              </div>
+
+              <div className="local-dns-info-note" style={{ marginTop: 12 }}>
+                <Info size={14} />
+                <span>
+                  Used as a fallback when no explicit rule in the <strong>Forwarding</strong> tab matches. Only set this if your router answers LAN names locally without forwarding back to BlockerD (automatic loop protection is enabled).
+                </span>
+              </div>
+            </div>
+
+            {!readOnly && (
+              <div className="enc-footer-bar">
+                <span className="hint" style={{ fontSize: 12.5 }}>
+                  Changes apply immediately and flush stale LAN cache entries.
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={saveConfig.isPending || !cfgDirty}
+                >
+                  <Save size={14} />
+                  <span>{saveConfig.isPending ? "Saving…" : "Save LAN settings"}</span>
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+    </section>
   );
 }

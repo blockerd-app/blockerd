@@ -3,8 +3,11 @@ package localdns
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
+
+	"github.com/miekg/dns"
 )
 
 // API is the admin interface. It has no authentication of its own: mount it
@@ -15,6 +18,7 @@ import (
 //	DELETE /records/{id}   remove                                        -> 204
 //	GET    /config         conditional forwarding / mDNS settings
 //	PUT    /config         replace them                                  -> the saved settings
+//	POST   /test           live forwarding test {"name","type"}          -> TestResult
 type API struct{ l *Local }
 
 func NewAPI(l *Local) *API { return &API{l} }
@@ -52,10 +56,39 @@ func (a *API) Handler() http.Handler {
 			default:
 				methodNotAllowed(w, "GET, PUT")
 			}
+		case p == "test":
+			if r.Method != http.MethodPost {
+				methodNotAllowed(w, "POST")
+				return
+			}
+			a.test(w, r)
 		default:
 			writeErr(w, http.StatusNotFound, "not found")
 		}
 	})
+}
+
+// test runs a live conditional forwarding lookup: {"name":"git.corp.example.com","type":"A"}.
+// IP addresses are converted to their reverse PTR name automatically.
+func (a *API) test(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	qtype := dns.TypeA
+	if t, ok := dns.StringToType[strings.ToUpper(strings.TrimSpace(in.Type))]; ok {
+		qtype = t
+	}
+	if ip := net.ParseIP(name); ip != nil {
+		if arpa, err := dns.ReverseAddr(ip.String()); err == nil {
+			name, qtype = arpa, dns.TypePTR
+		}
+	}
+	writeJSON(w, http.StatusOK, a.l.Test(name, qtype))
 }
 
 func (a *API) listRecords(w http.ResponseWriter) {

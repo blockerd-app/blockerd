@@ -268,7 +268,7 @@ export default function Transfer() {
           </div>
         </div>
       </div>
-      <div className="hint" style={{ marginBottom: 13 }}>
+      <div className="hint" style={{ marginBottom: "var(--panel-gap)" }}>
         The export holds block list sources, rules and the clients that client-limited rules refer
         to. It never holds tokens or the query log, and the domains inside lists are downloaded
         again by whichever server imports it.

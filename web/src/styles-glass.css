@@ -36,6 +36,9 @@
   --radius-lg: 18px;
   --radius-full: 9999px;
 
+  /* Centralized vertical & grid spacing between top-level panels across all tabs */
+  --panel-gap: 16px;
+
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -214,7 +217,7 @@ a:not(.btn):focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  margin-bottom: 16px;
+  margin-bottom: var(--panel-gap);
 }
 
 .brand-group {
@@ -460,7 +463,7 @@ a:not(.btn):focus-visible {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  margin-bottom: 20px;
+  margin-bottom: var(--panel-gap);
   overflow-x: hidden;
   box-shadow: var(--shadow-xs);
 }
@@ -529,7 +532,7 @@ a:not(.btn):focus-visible {
 .dashboard-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--panel-gap);
 }
 
 .dashboard-toolbar {
@@ -600,7 +603,7 @@ a:not(.btn):focus-visible {
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(8px, 1.2vw, 14px);
+  gap: clamp(10px, 1.3vw, var(--panel-gap));
 }
 
 .kpi-card {
@@ -795,7 +798,23 @@ a:not(.btn):focus-visible {
   border-radius: var(--radius-lg);
   padding: 24px;
   box-shadow: var(--shadow-sm);
-  margin-bottom: 20px;
+  margin-bottom: 0;
+}
+
+.panel + .panel {
+  margin-top: var(--panel-gap);
+}
+
+/* Flex/grid panel stacks own spacing via --panel-gap (prevents double-stacked margins) */
+.dashboard-container > .panel + .panel,
+.two-col-grid > .panel + .panel,
+.apps-page > .panel + .panel,
+.local-dns-page > .panel + .panel,
+.cache-page > .panel + .panel,
+.intel-page > .panel + .panel,
+.upstreams-layout > .panel + .panel,
+.sso-stack > .panel + .panel {
+  margin-top: 0;
 }
 
 .panel-header {
@@ -962,7 +981,7 @@ a:not(.btn):focus-visible {
 .two-col-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
-  gap: 20px;
+  gap: var(--panel-gap);
 }
 
 .insight-card {
@@ -1187,7 +1206,7 @@ a:not(.btn):focus-visible {
 
 /* Cache Panel */
 .cache-panel {
-  margin-top: 10px;
+  margin-top: 0;
 }
 
 .cache-stats-badge {
@@ -2637,7 +2656,7 @@ input.small {
 .upstreams-layout {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--panel-gap);
 }
 
 .upstream-presets {
@@ -3273,7 +3292,7 @@ input.small {
 .intel-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--panel-gap);
 }
 
 .intel-kpi-grid {
@@ -4136,7 +4155,7 @@ input.small {
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
-  margin-bottom: 14px;
+  margin-bottom: var(--panel-gap);
   border-radius: var(--radius-sm);
   background: var(--accent-bg);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
@@ -4147,7 +4166,7 @@ input.small {
 .sso-stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--panel-gap);
 }
 
 .sso-note-box {
@@ -4989,7 +5008,84 @@ input.small {
 .local-dns-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--panel-gap);
+}
+
+.ldns-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ldns-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ldns-add-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel-card);
+}
+
+.ldns-add-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.ldns-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 136px minmax(0, 1.2fr) 104px minmax(0, 1.1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 960px) {
+  .ldns-add-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ldns-note-field {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .ldns-add-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ldns-switch-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel-card);
+  overflow: hidden;
+}
+
+.ldns-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.ldns-switch-row + .ldns-switch-row {
+  border-top: 1px solid var(--line);
 }
 
 .local-dns-form {
@@ -6569,13 +6665,13 @@ input.small {
 .cache-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--panel-gap);
 }
 
 .cache-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--panel-gap);
 }
 
 @media (max-width: 900px) {
@@ -6726,7 +6822,7 @@ input.small {
 .apps-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--panel-gap);
 }
 
 .ss-grid {
@@ -7694,4 +7790,180 @@ input.small {
   .alert-events-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Conditional Forwarding Rules */
+.cf-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.cf-templates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.cf-templates-label {
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.cf-template-chip {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.cf-template-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.cf-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .cf-editor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cf-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.cf-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cf-table td {
+  vertical-align: middle;
+}
+
+.cf-row-off td:not(:first-child) {
+  opacity: 0.5;
+}
+
+.cf-rule-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cf-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cf-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--line);
+  background: var(--bg-subtle);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.cf-chip.subnet {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--accent-bg);
+}
+
+.cf-chip.server {
+  color: var(--ink);
+}
+
+.cf-actions {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.cf-test-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.cf-test-bar .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cf-test-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.cf-test-type {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+.cf-test-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  animation: view-fade-in 0.18s ease;
+}
+
+.cf-test-result > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cf-test-result.ok > svg {
+  color: var(--allow);
+}
+
+.cf-test-result.err > svg {
+  color: var(--block);
+}
+
+.cf-test-body {
+  min-width: 0;
+}
+
+.cf-muted {
+  color: var(--muted);
 }

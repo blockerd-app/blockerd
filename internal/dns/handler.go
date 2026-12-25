@@ -353,7 +353,9 @@ func (h *Handler) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 
 	// Dynamic local DNS (*.local mDNS, LAN conditional forwarding, single-label
 	// guard when no OS fallback exists) runs when no VPN/per-domain resolver matched.
-	if h.LocalDNS != nil && len(domUps) == 0 {
+	// Explicit admin conditional forwarding rules always win, even over OS
+	// per-domain resolvers (/etc/resolver/*, VPN split-DNS).
+	if h.LocalDNS != nil && (len(domUps) == 0 || h.LocalDNS.HasRule(name)) {
 		if kind, resp, ok := h.LocalDNS.ServeDynamicMsg(w, r, h.SystemDNS == nil); ok {
 			if resp != nil && resp.Rcode == mdns.RcodeServerFailure {
 				h.metrics.ServFail.Add(1)

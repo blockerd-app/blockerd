@@ -378,7 +378,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
         <div className="chart-wrapper">
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="gradientAllow" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="var(--allow)" stopOpacity={0.4} />
@@ -403,7 +403,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
+                allowDecimals={false}
+                width={46}
+                tickFormatter={(v: number) => {
+                  if (v >= 1_000_000) return `${Number((v / 1_000_000).toFixed(2))}M`
+                  if (v >= 1_000) return `${Number((v / 1_000).toFixed(2))}k`
+                  return String(Math.round(v))
+                }}
               />
               <Tooltip content={<CustomTooltip />} />
               {(chartView === 'all' || chartView === 'allowed') && (

@@ -264,12 +264,34 @@ export type LocalDNSRecord = {
   ttl?: number;
   comment?: string;
 };
+export type LocalDNSForwardRule = {
+  id: string;
+  name?: string;
+  enabled: boolean;
+  zones: string[];
+  servers: string[];
+};
 export type LocalDNSConfig = {
   upstream: string;
   domains: string[];
   reverse: boolean;
   single_label: boolean;
   mdns: boolean;
+  rules?: LocalDNSForwardRule[];
+};
+export type LocalDNSTestResult = {
+  name: string;
+  type: string;
+  matched: boolean;
+  rule?: string;
+  rule_id?: string;
+  zone?: string;
+  servers?: string[];
+  server?: string;
+  rcode?: string;
+  answers?: string[];
+  latency_ms: number;
+  error?: string;
 };
 export type AlertProvider = "slack" | "discord" | "ntfy" | "gotify" | "generic";
 export type AlertEventType = "blocklist_error" | "upstream_down" | "threat_alert" | "new_client";
@@ -730,6 +752,8 @@ export const api = {
   localDNSConfig: () => req<LocalDNSConfig>("/api/local-dns/config"),
   setLocalDNSConfig: (cfg: LocalDNSConfig) =>
     req<LocalDNSConfig>("/api/local-dns/config", send("PUT", cfg)),
+  testLocalDNSForward: (name: string, type = "A") =>
+    req<LocalDNSTestResult>("/api/local-dns/test", send("POST", { name, type })),
   encryptedDNS: () => req<EncryptedDNSStatus>("/api/encrypted-dns"),
   alerts: () => req<AlertsListResp>("/api/alerts"),
   createAlert: (w: Omit<AlertWebhook, "id" | "has_token" | "created_at" | "last_sent_at" | "last_error">) =>

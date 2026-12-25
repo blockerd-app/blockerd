@@ -20,6 +20,9 @@ type Config struct {
 	SingleLabel bool `json:"single_label"`
 	// MDNS resolves *.local with multicast DNS.
 	MDNS bool `json:"mdns"`
+	// Rules are explicit conditional forwarding rules (domain or subnet -> DNS
+	// servers). The most specific matching zone wins over the LAN router upstream.
+	Rules []ForwardRule `json:"rules"`
 }
 
 func DefaultConfig() Config {
@@ -28,6 +31,7 @@ func DefaultConfig() Config {
 		Reverse:     true,
 		SingleLabel: true,
 		MDNS:        true,
+		Rules:       []ForwardRule{},
 	}
 }
 
@@ -61,6 +65,11 @@ func (c Config) normalize(self []string) (Config, error) {
 		}
 	}
 	c.Domains = domains
+	rules, err := normalizeRules(c.Rules, self)
+	if err != nil {
+		return c, err
+	}
+	c.Rules = rules
 	return c, nil
 }
 

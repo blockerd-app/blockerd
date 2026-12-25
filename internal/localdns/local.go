@@ -6,6 +6,7 @@ package localdns
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -92,7 +93,24 @@ func (l *Local) Config() Config {
 	defer l.mu.RUnlock()
 	c := l.cfg
 	c.Domains = append([]string{}, c.Domains...)
+	rules := make([]ForwardRule, 0, len(c.Rules))
+	for _, r := range c.Rules {
+		rules = append(rules, r.clone())
+	}
+	c.Rules = rules
 	return c
+}
+
+// HasRule reports whether an explicit, enabled conditional forwarding rule
+// covers rawName. Such rules take priority over OS per-domain resolvers.
+func (l *Local) HasRule(rawName string) bool {
+	if l == nil {
+		return false
+	}
+	name := normName(rawName)
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.cfg.hasRule(name)
 }
 
 func (l *Local) Records() []Record { return l.table.List() }
@@ -121,7 +139,20 @@ type Inspection struct {
 	Records  []Record `json:"records,omitempty"`
 	PTRNames []string `json:"ptr_names,omitempty"`
 	Upstream string   `json:"upstream,omitempty"`
+	Rule     string   `json:"rule,omitempty"`
 	Dynamic  bool     `json:"dynamic,omitempty"` // true for mDNS / conditional forward / single-label (runs after blocklist)
+}
+
+func routeDetail(rt Route) string {
+	servers := strings.Join(rt.Servers, ", ")
+	if rt.RuleID == "" {
+		return "Conditionally forwarded to LAN upstream " + servers
+	}
+	name := rt.RuleName
+	if name == "" {
+		name = rt.Zone
+	}
+	return fmt.Sprintf("Conditionally forwarded by rule %q (zone %s) to %s", name, rt.Zone, servers)
 }
 
 // Inspect reports whether name matches a static local record (evaluated before
@@ -165,12 +196,13 @@ func (l *Local) Inspect(rawName string, qtype uint16) Inspection {
 			Dynamic: true,
 		}
 	}
-	if cfg.forwards(name) {
+	if rt, ok := cfg.route(name); ok {
 		return Inspection{
 			Matched:  true,
 			Kind:     KindForward,
-			Detail:   "Conditionally forwarded to LAN upstream " + cfg.Upstream,
-			Upstream: cfg.Upstream,
+			Detail:   routeDetail(rt),
+			Upstream: strings.Join(rt.Servers, ", "),
+			Rule:     rt.RuleName,
 			Dynamic:  true,
 		}
 	}
@@ -283,6 +315,15 @@ func (l *Local) SetConfig(c Config) error {
 	l.mu.RUnlock()
 	if c.Upstream != "" && isSelf != nil && isSelf(c.Upstream) {
 		return invalidf("upstream %s is this resolver itself, which would loop", c.Upstream)
+	}
+	if isSelf != nil {
+		for _, r := range c.Rules {
+			for _, s := range r.Servers {
+				if isSelf(s) {
+					return invalidf("rule %q: server %s is this resolver itself, which would loop", r.Name, s)
+				}
+			}
+		}
 	}
 	l.saveMu.Lock()
 	defer l.saveMu.Unlock()
@@ -438,15 +479,15 @@ func (l *Local) ServeDynamicMsg(w dns.ResponseWriter, req *dns.Msg, blockSingleL
 			m := l.reply(w, req, dns.RcodeSuccess, res.rrs, false)
 			return KindMDNS, m, true
 		}
-		if !cfg.forwards(name) { // "local" is not one of the forwarded domains
+		if _, ok := cfg.route(name); !ok { // "local" is not one of the forwarded zones
 			m := l.reply(w, req, dns.RcodeNameError, nil, false)
 			return KindNoName, m, true
 		}
 	}
 
-	// 4. LAN names go to the router instead of the public resolvers
-	if cfg.forwards(name) {
-		m, ok := l.forward(w, req, cfg.Upstream)
+	// 4. LAN / corporate / homelab zones go to their configured servers instead of the public resolvers
+	if rt, ok := cfg.route(name); ok {
+		m, ok := l.forward(w, req, rt.Servers)
 		return KindForward, m, ok
 	}
 	if blockSingleLabel && cfg.SingleLabel && cfg.Upstream == "" && name != "" && !strings.Contains(name, ".") {
@@ -456,14 +497,8 @@ func (l *Local) ServeDynamicMsg(w dns.ResponseWriter, req *dns.Msg, blockSingleL
 	return "", nil, false
 }
 
-func (l *Local) forward(w dns.ResponseWriter, req *dns.Msg, upstream string) (*dns.Msg, bool) {
-	l.mu.RLock()
-	fn := l.forwarder
-	l.mu.RUnlock()
-	if fn == nil {
-		fn = exchange
-	}
-	resp, err := fn(req, upstream, l.forwardTimeout())
+func (l *Local) forward(w dns.ResponseWriter, req *dns.Msg, servers []string) (*dns.Msg, bool) {
+	resp, _, err := l.exchangeAny(req, servers)
 	if err != nil || resp == nil {
 		m := l.reply(w, req, dns.RcodeServerFailure, nil, false)
 		return m, true
@@ -472,6 +507,103 @@ func (l *Local) forward(w dns.ResponseWriter, req *dns.Msg, upstream string) (*d
 	fit(w, req, resp)
 	_ = w.WriteMsg(resp)
 	return resp, true
+}
+
+// exchangeAny asks servers in order, failing over to the next one when a
+// server errors or returns SERVFAIL/REFUSED. It returns the answering server.
+func (l *Local) exchangeAny(req *dns.Msg, servers []string) (*dns.Msg, string, error) {
+	l.mu.RLock()
+	fn := l.forwarder
+	l.mu.RUnlock()
+	if fn == nil {
+		fn = exchange
+	}
+	timeout := l.forwardTimeout()
+	if len(servers) > 1 {
+		// Keep total worst-case latency bounded while still allowing failover.
+		timeout = max(timeout/time.Duration(len(servers)), 700*time.Millisecond)
+	}
+	var lastErr error
+	var fallback *dns.Msg
+	var fallbackSrv string
+	for _, s := range servers {
+		resp, err := fn(req, s, timeout)
+		if err != nil || resp == nil {
+			if err == nil {
+				err = fmt.Errorf("no response from %s", s)
+			}
+			lastErr = err
+			continue
+		}
+		if resp.Rcode == dns.RcodeServerFailure || resp.Rcode == dns.RcodeRefused {
+			if fallback == nil {
+				fallback, fallbackSrv = resp, s
+			}
+			continue
+		}
+		return resp, s, nil
+	}
+	if fallback != nil {
+		return fallback, fallbackSrv, nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no DNS servers configured")
+	}
+	return nil, "", lastErr
+}
+
+// TestResult is the outcome of a live conditional forwarding test query.
+type TestResult struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Matched   bool     `json:"matched"`
+	Rule      string   `json:"rule,omitempty"`
+	RuleID    string   `json:"rule_id,omitempty"`
+	Zone      string   `json:"zone,omitempty"`
+	Servers   []string `json:"servers,omitempty"`
+	Server    string   `json:"server,omitempty"`
+	Rcode     string   `json:"rcode,omitempty"`
+	Answers   []string `json:"answers,omitempty"`
+	LatencyMs float64  `json:"latency_ms"`
+	Error     string   `json:"error,omitempty"`
+}
+
+// Test resolves rawName through conditional forwarding (bypassing cache and
+// blocklists) and reports which rule and server answered.
+func (l *Local) Test(rawName string, qtype uint16) TestResult {
+	name := normName(rawName)
+	res := TestResult{Name: name, Type: dns.TypeToString[qtype]}
+	if name == "" {
+		res.Error = "enter a domain name or IP address"
+		return res
+	}
+	rt, ok := l.Config().route(name)
+	if !ok {
+		res.Error = "no conditional forwarding rule matches this name; it would use your normal upstream resolvers"
+		return res
+	}
+	res.Matched, res.Rule, res.RuleID, res.Zone, res.Servers = true, rt.RuleName, rt.RuleID, rt.Zone, rt.Servers
+	req := new(dns.Msg)
+	req.SetQuestion(dns.Fqdn(name), qtype)
+	req.RecursionDesired = true
+	start := time.Now()
+	resp, srv, err := l.exchangeAny(req, rt.Servers)
+	res.LatencyMs = float64(time.Since(start).Microseconds()) / 1000
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.Server = srv
+	res.Rcode = dns.RcodeToString[resp.Rcode]
+	for _, rr := range resp.Answer {
+		parts := strings.SplitN(rr.String(), "\t", 5)
+		val := rr.String()
+		if len(parts) == 5 {
+			val = parts[3] + " " + parts[4]
+		}
+		res.Answers = append(res.Answers, val)
+	}
+	return res
 }
 
 // exchange asks upstream over UDP and retries over TCP if the answer was truncated.
