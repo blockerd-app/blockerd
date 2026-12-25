@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlockerD Documentation — Server Console &amp; Operations Guide</title>
+  <meta name="description" content="Official BlockerD Portal Documentation: installation, dashboard, query inspection, client auto-discovery, parental controls, multi-rule conditional forwarding, Post-Quantum Encrypted DNS (DoH/DoT), alert webhooks, PostgreSQL scaling, and Pro Threat Intel & SSO." />
+  <meta name="theme-color" content="#14161f" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)" />
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --panel: #ffffff;
+      --panel-card: #fafbff;
+      --panel-hover: #f1f3fa;
+      --ink: #2b2d42;
+      --ink-secondary: #4a4e69;
+      --muted: #6f7a91;
+      --line: #e2e8f0;
+      --line-subtle: #edf2f7;
+      --allow: #3e766d;
+      --allow-bg: rgba(82, 139, 130, 0.14);
+      --allow-border: rgba(82, 139, 130, 0.35);
+      --block: #c75165;
+      --block-bg: rgba(199, 81, 101, 0.12);
+      --accent: #5c6cc9;
+      --accent-bg: rgba(108, 124, 216, 0.14);
+      --warning: #b9792a;
+      --warning-bg: rgba(217, 155, 82, 0.14);
+      --code-bg: #eef1f8;
+      --code-block-bg: #181b26;
+      --code-block-ink: #e8ecf5;
+      --shadow-sm: 0 2px 6px rgba(43, 45, 66, 0.05);
+      --shadow-md: 0 10px 24px -4px rgba(43, 45, 66, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-full: 9999px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --header-h: 62px;
+      --sidebar-w: 268px;
+      --toc-w: 210px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #14161f;
+      --panel: #1b1e2b;
+      --panel-card: #222636;
+      --panel-hover: #292e42;
+      --ink: #f0f2f5;
+      --ink-secondary: #c0c5d0;
+      --muted: #8a93a8;
+      --line: #2e344a;
+      --line-subtle: #24293d;
+      --allow: #cbd3ad;
+      --allow-bg: rgba(203, 211, 173, 0.14);
+      --allow-border: rgba(203, 211, 173, 0.3);
+      --block: #f9c5c7;
+      --block-bg: rgba(249, 197, 199, 0.14);
+      --accent: #c8ceee;
+      --accent-bg: rgba(200, 206, 238, 0.14);
+      --warning: #ffc697;
+      --warning-bg: rgba(255, 198, 151, 0.14);
+      --code-bg: #252a3c;
+      --code-block-bg: #11131b;
+      --code-block-ink: #e8ecf5;
+      --shadow-sm: 0 3px 8px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.48);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 20px); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, var(--line)); border-radius: 999px; }
+    *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: var(--header-h);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 22px;
+      background: color-mix(in srgb, var(--panel) 86%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      text-decoration: none !important;
+      flex-shrink: 0;
+    }
+
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: var(--allow-bg);
+      color: var(--allow);
+      border: 1px solid var(--allow-border);
+    }
+
+    .brand-ver {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .menu-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 280px;
+      max-width: 380px;
+    }
+
+    .search-box input {
+      width: 100%;
+      height: 36px;
+      padding: 0 54px 0 34px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-bg);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .search-kbd {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 1px 6px;
+      pointer-events: none;
+    }
+
+    .search-results {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 360px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 6px;
+      display: none;
+      z-index: 60;
+    }
+
+    .search-results.open { display: block; }
+    .search-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--ink);
+      text-decoration: none !important;
+      font-size: 13px;
+    }
+    .search-item:hover { background: var(--panel-hover); }
+    .search-item small { color: var(--muted); font-size: 11.5px; }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .top-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      text-decoration: none !important;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .top-link:hover {
+      color: var(--ink);
+      border-color: var(--muted);
+      background: var(--panel-hover);
+    }
+
+    /* Main 3-Column Docs Shell */
+    .docs-shell {
+      max-width: 1420px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--toc-w);
+      gap: 28px;
+      padding: 0 24px 72px;
+    }
+
+    /* Left Sidebar */
+    .sidebar {
+      position: sticky;
+      top: var(--header-h);
+      height: calc(100vh - var(--header-h));
+      overflow-y: auto;
+      padding: 22px 10px 28px 0;
+      border-right: 1px solid var(--line-subtle);
+    }
+
+    .nav-group { margin-bottom: 20px; }
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      padding: 0 10px 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-decoration: none !important;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background: var(--panel-hover);
+      color: var(--ink);
+    }
+
+    .nav-item.active {
+      background: var(--allow-bg);
+      color: var(--allow);
+      font-weight: 600;
+    }
+
+    .pill-mini {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: var(--radius-full);
+      letter-spacing: 0.03em;
+    }
+    .pill-mini.new { background: var(--allow-bg); color: var(--allow); border: 1px solid var(--allow-border); }
+    .pill-mini.pro { background: var(--accent-bg); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+
+    /* Center Article */
+    .content {
+      min-width: 0;
+      padding-top: 28px;
+    }
+
+    .hero {
+      padding: 26px 28px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--line);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--allow-bg) 55%, var(--panel)) 0%, var(--panel) 55%, color-mix(in srgb, var(--accent-bg) 45%, var(--panel)) 100%);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 28px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--allow);
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3vw, 32px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+
+    .hero p {
+      margin: 0 0 18px;
+      color: var(--ink-secondary);
+      max-width: 68ch;
+      font-size: 15px;
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+    }
+
+    .quick-card {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      text-decoration: none !important;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .quick-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--allow-border);
+    }
+
+    .quick-card strong { font-size: 13.5px; }
+    .quick-card span { font-size: 12px; color: var(--muted); }
+
+    section.doc-section {
+      padding: 26px 28px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--line-subtle);
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.015em;
+    }
+
+    .section-tag {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      padding: 3px 9px;
+      border-radius: var(--radius-full);
+      background: var(--panel-card);
+      border: 1px solid var(--line);
+    }
+
+    h3 {
+      margin: 22px 0 8px;
+      font-size: 15.5px;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    p { margin: 0 0 12px; color: var(--ink-secondary); }
+    ul, ol { margin: 0 0 14px; padding-left: 20px; color: var(--ink-secondary); }
+    li { margin-bottom: 6px; }
+    li strong { color: var(--ink); }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--code-bg);
+      color: var(--ink);
+    }
+
+    /* Code Blocks with Copy Button */
+    .code-wrap {
+      position: relative;
+      margin: 10px 0 16px;
+      border-radius: var(--radius-md);
+      background: var(--code-block-bg);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: #8a93a8;
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #c9d1e3;
+      font-size: 11.5px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .copy-btn.copied { border-color: rgba(203, 211, 173, 0.5); color: #cbd3ad; background: rgba(203, 211, 173, 0.15); }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--code-block-ink);
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      display: flex;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+      margin: 14px 0;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+
+    .callout.tip { border-color: var(--allow-border); background: color-mix(in srgb, var(--allow-bg) 55%, var(--panel)); }
+    .callout.warn { border-color: color-mix(in srgb, var(--warning) 40%, var(--line)); background: color-mix(in srgb, var(--warning-bg) 55%, var(--panel)); }
+    .callout.pro { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: color-mix(in srgb, var(--accent-bg) 55%, var(--panel)); }
+    .callout strong { color: var(--ink); }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      margin: 12px 0 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line-subtle);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--panel-card);
+      font-weight: 700;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    /* Feature Mini-Grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 12px 0 16px;
+    }
+
+    .feat-card {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: var(--panel-card);
+    }
+
+    .feat-card h4 {
+      margin: 0 0 5px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .feat-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Right Mini TOC */
+    .toc {
+      position: sticky;
+      top: var(--header-h);
+      height: calc(100vh - var(--header-h));
+      overflow-y: auto;
+      padding: 28px 0 28px 10px;
+      font-size: 12.5px;
+    }
+
+    .toc-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .toc a {
+      display: block;
+      padding: 4px 0 4px 10px;
+      border-left: 2px solid var(--line);
+      color: var(--muted);
+      text-decoration: none !important;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover { color: var(--ink); }
+    .toc a.active { color: var(--allow); border-left-color: var(--allow); font-weight: 600; }
+
+    .footer {
+      text-align: center;
+      padding: 24px 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 1160px) {
+      .docs-shell { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+      .toc { display: none; }
+    }
+
+    @media (max-width: 860px) {
+      .menu-btn { display: inline-flex; }
+      .docs-shell { grid-template-columns: 1fr; padding: 0 14px 56px; }
+      .sidebar {
+        position: fixed;
+        top: var(--header-h);
+        left: 0;
+        width: 280px;
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+        padding: 18px 14px;
+        transform: translateX(-105%);
+        transition: transform 0.2s ease;
+        z-index: 55;
+        box-shadow: var(--shadow-md);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .feat-grid { grid-template-columns: 1fr; }
+      .hide-sm { display: none; }
+      section.doc-section, .hero { padding: 20px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="menu-btn" id="menuBtn" aria-label="Toggle navigation">☰</button>
+      <a class="brand" href="https://blockerd.app/">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="docShield" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#528b82" />
+              <stop offset="100%" stop-color="#6c7cd8" />
+            </linearGradient>
+          </defs>
+          <path d="M16 3L27 7.5V16C27 22.8 22.3 27.8 16 30C9.7 27.8 5 22.8 5 16V7.5L16 3Z" fill="url(#docShield)" fill-opacity="0.18" stroke="url(#docShield)" stroke-width="2.2" stroke-linejoin="round" />
+          <path d="M11.8 16.4L14.6 19.2L20.4 13.2" stroke="url(#docShield)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>BlockerD</span>
+        <span class="brand-badge">Docs</span>
+        <span class="brand-ver hide-sm">v0.1.0-beta.10</span>
+      </a>
+    </div>
+
+    <div class="search-box">
+      <span class="search-icon">⌕</span>
+      <input type="search" id="docSearch" placeholder="Search portal docs, flags, API…" aria-label="Search documentation" autocomplete="off" />
+      <span class="search-kbd">⌘K</span>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="top-link hide-sm" href="https://blockerd.app/">Website</a>
+      <a class="top-link hide-sm" href="https://github.com/blockerd-app/blockerd" target="_blank" rel="noopener">GitHub</a>
+      <button class="top-link" id="themeBtn" type="button" aria-label="Toggle color theme">☀ Light</button>
+    </div>
+  </header>
+
+  <div class="docs-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="nav-group">
+        <div class="nav-group-title">Getting Started</div>
+        <a class="nav-item active" href="#getting-started">Install &amp; Quick Start</a>
+        <a class="nav-item" href="#macos-app">Native macOS App (pf)</a>
+        <a class="nav-item" href="#portal-access">Portal Login &amp; API Token</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Web Console Guide</div>
+        <a class="nav-item" href="#overview">Overview Dashboard</a>
+        <a class="nav-item" href="#query-log">Query Inspection Log</a>
+        <a class="nav-item" href="#clients">Client Devices &amp; Groups</a>
+        <a class="nav-item" href="#filtering">Filtering &amp; Parental Controls</a>
+        <a class="nav-item" href="#domain-debugger">Domain Debugger</a>
+        <a class="nav-item" href="#local-dns">Local DNS &amp; Forwarding <span class="pill-mini new">NEW</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Security &amp; Operations</div>
+        <a class="nav-item" href="#encrypted-dns">Encrypted DNS &amp; PQ TLS <span class="pill-mini new">ML-KEM</span></a>
+        <a class="nav-item" href="#dns-cache">Live DNS Cache Inspector</a>
+        <a class="nav-item" href="#webhooks">Alert Webhooks</a>
+        <a class="nav-item" href="#backup-migrate">Backup &amp; Pi-hole / AdGuard Import</a>
+        <a class="nav-item" href="#storage-ha">PostgreSQL &amp; HA Sync</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">BlockerD Pro</div>
+        <a class="nav-item" href="#pro-features">AI Threat Intel &amp; SSO <span class="pill-mini pro">PRO</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Reference</div>
+        <a class="nav-item" href="#cli-flags">CLI Flags &amp; Environment</a>
+        <a class="nav-item" href="#rest-api">REST API &amp; Metrics</a>
+      </div>
+    </aside>
+
+    <!-- Main Documentation Content -->
+    <main class="content">
+      <div class="hero">
+        <div class="hero-eyebrow">● 100% Local · Apache 2.0 Core · Sub-Millisecond Go DNS Engine</div>
+        <h1>BlockerD Portal &amp; Operations Documentation</h1>
+        <p>
+          Everything you need to install, configure, and run BlockerD — from a single Raspberry Pi or Linux server to a native macOS desktop shield, Post-Quantum Encrypted DNS (NIST FIPS 203 ML-KEM), multi-rule split-DNS forwarding, and PostgreSQL HA clusters.
+        </p>
+        <div class="quick-grid">
+          <a class="quick-card" href="#getting-started">
+            <strong>Quick Install</strong>
+            <span>macOS Homebrew, .deb, .rpm, Docker</span>
+          </a>
+          <a class="quick-card" href="#local-dns">
+            <strong>Conditional Forwarding</strong>
+            <span>Split-DNS, CIDR subnets &amp; failover</span>
+          </a>
+          <a class="quick-card" href="#encrypted-dns">
+            <strong>Encrypted &amp; PQ DNS</strong>
+            <span>DoH, DoT, .mobileconfig, ML-KEM</span>
+          </a>
+          <a class="quick-card" href="#backup-migrate">
+            <strong>1-Click Migration</strong>
+            <span>Import Pi-hole v5/v6 &amp; AdGuard Home</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- 1. Getting Started -->
+      <section class="doc-section" id="getting-started">
+        <div class="section-head">
+          <h2>1. Install &amp; Quick Start</h2>
+          <span class="section-tag">macOS · Linux · Raspberry Pi · Docker</span>
+        </div>
+        <p>BlockerD ships as a native macOS app (Apple Silicon + Intel) and a headless single-binary Linux server (<code>arm64</code> &amp; <code>amd64</code>) with an embedded Web Console on port <code>8553</code>.</p>
+
+        <h3>macOS (Homebrew — Recommended)</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>macOS Terminal</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>brew install --cask blockerd-app/tap/blockerd
+# Upgrade later:
+brew update &amp;&amp; brew upgrade --cask blockerd</code></pre>
+        </div>
+
+        <h3>Linux / Raspberry Pi (.deb — Debian, Ubuntu, Raspberry Pi OS)</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>Raspberry Pi (arm64) or x86_64 (amd64)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># Raspberry Pi / ARM64:
+curl -fsSLO https://downloads.blockerd.app/latest/BlockerServer-linux-arm64.deb
+sudo dpkg -i BlockerServer-linux-arm64.deb
+
+# x86_64 / AMD64:
+curl -fsSLO https://downloads.blockerd.app/latest/BlockerServer-linux-amd64.deb
+sudo dpkg -i BlockerServer-linux-amd64.deb
+
+# Verify service &amp; retrieve your auto-generated admin API token:
+sudo systemctl status blockerd
+sudo cat /var/lib/blocker/api-token</code></pre>
+        </div>
+
+        <h3>Router / Network Setup</h3>
+        <p>Set your router's DHCP primary DNS server to your BlockerD host's LAN IP (for example, <code>10.0.2.140</code>). Every device on Wi-Fi and Ethernet automatically benefits with zero client software required.</p>
+      </section>
+
+      <!-- 2. macOS App -->
+      <section class="doc-section" id="macos-app">
+        <div class="section-head">
+          <h2>2. Why Run the Native macOS App (Even with a Home Server)</h2>
+          <span class="section-tag">Transparent pf Interception</span>
+        </div>
+        <div class="feat-grid">
+          <div class="feat-card">
+            <h4>Catches Hardcoded DNS (8.8.8.8 / 1.1.1.1)</h4>
+            <p>Router DHCP only covers apps that obey OS DNS settings. <code>BlockerD.app</code> uses macOS <code>pf</code> port-53 redirection to intercept hardcoded DNS and route it locally or to your home Raspberry Pi server.</p>
+          </div>
+          <div class="feat-card">
+            <h4>Corporate Split-VPN Safe</h4>
+            <p>Automatically watches macOS <code>/etc/resolver/*</code> and WireGuard / corporate VPN loopback stubs (e.g. <code>127.0.0.5</code>) so internal company domains never break.</p>
+          </div>
+          <div class="feat-card">
+            <h4>Protected Off-Network</h4>
+            <p>Keep the same ad, tracker, and threat blocking on airport, hotel, and coffee-shop Wi-Fi — with captive-portal detection so Wi-Fi login pages always load.</p>
+          </div>
+          <div class="feat-card">
+            <h4>Zero-Friction Menu Bar</h4>
+            <p>Live query counters, 1-click timed pause, and Bonjour auto-discovery to pair with your LAN BlockerD server in seconds.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Portal Login -->
+      <section class="doc-section" id="portal-access">
+        <div class="section-head">
+          <h2>3. Portal Login &amp; API Token</h2>
+          <span class="section-tag">http://&lt;server-ip&gt;:8553</span>
+        </div>
+        <p>When BlockerD listens on a non-loopback address (Server Mode), it automatically generates a <strong>256-bit (32-byte) quantum-safe API token</strong> stored at <code>/var/lib/blocker/api-token</code> (mode <code>0600</code>).</p>
+        <ul>
+          <li>Open <code>http://&lt;your-server-ip&gt;:8553</code> in any browser and paste the token to sign in.</li>
+          <li>The token is stored in an <code>HttpOnly</code> session cookie, with DNS-rebinding Host validation and cross-site Origin guards enabled automatically.</li>
+          <li><strong>Reverse Proxy?</strong> Add your external hostname via <code>-allowed-hosts dns.example.com</code> (or <code>BLOCKER_ALLOWED_HOSTS</code>).</li>
+          <li><strong>Enterprise SSO (Pro):</strong> Sign in via Okta, Entra ID, Authentik, Keycloak, or Google Workspace using OIDC (PKCE) or SAML 2.0 with Admin and Read-Only RBAC roles.</li>
+        </ul>
+      </section>
+
+      <!-- 4. Overview Dashboard -->
+      <section class="doc-section" id="overview">
+        <div class="section-head">
+          <h2>4. Overview Dashboard</h2>
+          <span class="section-tag">Tab: Overview</span>
+        </div>
+        <p>The Overview tab gives you an instant, live-updating view of your entire network's DNS health:</p>
+        <ul>
+          <li><strong>Time Range Switcher:</strong> Inspect <code>1h</code>, <code>6h</code>, <code>24h</code>, <code>7d</code>, or <code>30d</code> windows with live SSE sync.</li>
+          <li><strong>KPI Cards:</strong> Total Queries (with unique domain count), Queries Blocked (% blocked), Queries Allowed, Cache Hits (% hit rate), and Active Blocklist Rules.</li>
+          <li><strong>Query Traffic Over Time:</strong> Interactive area chart comparing Allowed vs. Blocked volume per time bucket with peak indicator and <code>All / Blocked / Allowed</code> series toggles.</li>
+          <li><strong>Top Domains &amp; Client Devices:</strong> Searchable leaderboards with 1-click <strong>Copy</strong>, <strong>Block / Allow</strong>, vendor badges, and deep links straight into the filtered Query Log for any domain or client.</li>
+        </ul>
+      </section>
+
+      <!-- 5. Query Inspection Log -->
+      <section class="doc-section" id="query-log">
+        <div class="section-head">
+          <h2>5. Query Inspection Log</h2>
+          <span class="section-tag">Tab: Query Log</span>
+        </div>
+        <p>Inspect every DNS request in real time over Server-Sent Events (SSE) without polling overhead.</p>
+        <ul>
+          <li><strong>Multi-Facet Filters:</strong> Combine free-text domain search, <strong>Client dropdown</strong>, and Result filter (<code>All</code>, <code>Blocked</code>, <code>Allowed</code>, <code>Cached</code>).</li>
+          <li><strong>Inline Row Actions:</strong> Hover any status badge to see the exact upstream server, DoH URL, or returned IP answers. Click <strong>Block / Allow</strong> directly on any row, or click the <strong>Bug / Trace</strong> icon to open the <a href="#domain-debugger">Domain Debugger</a>.</li>
+          <li><strong>Retention &amp; Log Cleanup:</strong> Click <strong>Manage Logs</strong> to configure automatic retention days (default 30 days), prune logs older than a chosen date, delete a specific date range, or clear all logs while keeping your blocklists, rules, clients, and Local DNS records untouched.</li>
+        </ul>
+      </section>
+
+      <!-- 6. Clients & Groups -->
+      <section class="doc-section" id="clients">
+        <div class="section-head">
+          <h2>6. Client Devices &amp; Groups</h2>
+          <span class="section-tag">Tab: Clients</span>
+        </div>
+        <p>BlockerD automatically registers every device that queries DNS and enriches it with LAN discovery data.</p>
+
+        <h3>Auto-Discovery (Hostname, MAC &amp; Hardware Vendor)</h3>
+        <p>Click <strong>Discover Devices</strong> (or let the background scanner run every 5 minutes) to resolve each client's hostname, MAC address, and IEEE OUI hardware vendor (Apple, Raspberry Pi, Synology, Ubiquiti, etc.) using Local DNS records, mDNS reverse PTR, router PTR, and OS ARP/neighbor tables. Randomized iOS/macOS/Android Wi-Fi addresses are cleanly flagged as <code>Private MAC</code>.</p>
+
+        <h3>Device Inspector Modal</h3>
+        <p>Click any device row (or <strong>Manage</strong>) to open the 4-tab Device Inspector:</p>
+        <ul>
+          <li><strong>Overview &amp; IPs:</strong> Rename the device, manage multiple IP bindings (IPv4/IPv6), view assigned groups, and inspect/re-probe discovered Hostname, MAC, Vendor, and Device Type.</li>
+          <li><strong>Categories:</strong> Toggle content categories specifically for that device (even while offline).</li>
+          <li><strong>Rules:</strong> Add client-scoped allow or deny overrides (exact domain, wildcard, or regex).</li>
+          <li><strong>Access:</strong> Quick timed pause presets (<code>5m</code>, <code>30m</code>, <code>1h</code>, <code>Until Resume</code>), issue/revoke desktop app enrollment tokens, or remove the device.</li>
+        </ul>
+
+        <h3>Client Groups</h3>
+        <p>Switch to the <strong>Groups</strong> sub-tab to bundle devices into named groups (e.g. <em>Kids</em>, <em>IoT</em>, <em>Work</em>, <em>Guest</em>) with shared category policies and bedtime/focus schedules.</p>
+      </section>
+
+      <!-- 7. Filtering -->
+      <section class="doc-section" id="filtering">
+        <div class="section-head">
+          <h2>7. Filtering, App Blocking &amp; Parental Controls</h2>
+          <span class="section-tag">Menu: Filtering</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Sub-Tab</th><th>What It Controls</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Categories</strong></td><td>12 curated MIT-licensed feeds (Ads, Trackers, Malware/Phishing, Gambling, Adult, Social, Gaming, Streaming, Cryptojacking, DoH/VPN Bypass, etc.) — toggle globally or per client.</td></tr>
+              <tr><td><strong>Apps &amp; SafeSearch</strong></td><td>1-click blocking for 21 popular services (TikTok, YouTube, Roblox, Discord, Instagram, Netflix, ChatGPT, etc.) + DNS-level SafeSearch (Google, Bing, DuckDuckGo, Pixabay) and YouTube Restricted Mode (Strict / Moderate), globally or per client/group.</td></tr>
+              <tr><td><strong>Blocklists</strong></td><td>Subscribe to any external hosts/adblock URL, inspect rule counts, toggle individual feeds, or trigger an immediate refresh.</td></tr>
+              <tr><td><strong>Allow &amp; Deny</strong></td><td>Custom exact domains (<code>ads.example.com</code>), wildcards (<code>*.tracker.net</code>), and regular expressions (<code>/^ad[0-9]+\./</code>), scoped globally or to selected clients.</td></tr>
+              <tr><td><strong>Schedules</strong></td><td>Time-based Bedtime and Focus Mode schedules (supports overnight windows like <code>21:00 → 07:00</code>) scoped to Client Groups or individual devices.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 8. Domain Debugger -->
+      <section class="doc-section" id="domain-debugger">
+        <div class="section-head">
+          <h2>8. Domain Debugger</h2>
+          <span class="section-tag">Filtering → Domain Debugger</span>
+        </div>
+        <p>Wonder <em>why</em> a domain was blocked, allowed, or routed to a specific server? Enter any domain (plus an optional Client and Record Type) to run a full, non-destructive step-by-step trace through BlockerD's exact decision pipeline:</p>
+        <ol>
+          <li>Custom Local DNS Records &amp; RFC 6761 <code>localhost</code></li>
+          <li>Global &amp; Per-Client Pause state</li>
+          <li>Custom Allow / Deny rules (exact, wildcard, regex)</li>
+          <li>Active Bedtime / Focus Schedules &amp; 1-Click App Blocks</li>
+          <li>SafeSearch / YouTube Restricted Mode CNAME enforcement</li>
+          <li>Curated Content Categories &amp; Blocklist Gravity feeds</li>
+          <li>LAN Discovery (<code>*.local</code> mDNS) &amp; Conditional Forwarding Rule match</li>
+          <li>Live DNS Cache state (<code>fresh</code> / <code>prefetch</code> / <code>stale</code> + TTL) &amp; optional Live Upstream Probe</li>
+        </ol>
+      </section>
+
+      <!-- 9. Local DNS & Conditional Forwarding -->
+      <section class="doc-section" id="local-dns">
+        <div class="section-head">
+          <h2>9. Local DNS &amp; Multi-Rule Conditional Forwarding</h2>
+          <span class="section-tag">Settings → Local DNS</span>
+        </div>
+        <p>Organized into 3 clean sub-tabs inside a single unified panel:</p>
+
+        <h3>Records Tab</h3>
+        <p>Define authoritative local <code>A</code>, <code>AAAA</code>, and <code>CNAME</code> records — including wildcards like <code>*.apps.lan</code>. BlockerD automatically synthesizes reverse <code>PTR</code> records for every <code>A</code> and <code>AAAA</code> entry, and custom Local DNS records take priority over blocklists.</p>
+
+        <h3>Forwarding Tab (Split-DNS &amp; Subnets)</h3>
+        <p>Route specific domains or IP subnets to dedicated DNS servers — ideal for corporate VPNs, homelab VLANs, Tailscale MagicDNS, or Active Directory:</p>
+        <ul>
+          <li><strong>Domains &amp; CIDRs:</strong> Add domains (<code>corp.example.com</code> — subdomains included automatically) and/or CIDR subnets (<code>192.168.50.0/24</code>, <code>10.20.16.0/20</code>, <code>fd00:1::/48</code> — automatically expanded into <code>in-addr.arpa</code> / <code>ip6.arpa</code> reverse PTR zones).</li>
+          <li><strong>Failover &amp; Anti-Leak:</strong> Add up to <strong>4 DNS server IPs</strong> per rule, tried in order. On timeout, <code>SERVFAIL</code>, or <code>REFUSED</code>, BlockerD fails over to the next server. If all servers are unreachable, BlockerD returns <code>SERVFAIL</code> so internal names <strong>never leak to public DNS</strong>.</li>
+          <li><strong>Priority:</strong> Most specific matching zone wins; explicit rules beat OS <code>/etc/resolver/*</code> and the default LAN router fallback. Blocklists still apply.</li>
+          <li><strong>Quick-Start Templates &amp; Live Tester:</strong> One-click templates for <em>Corporate VPN</em>, <em>Homelab subnet</em>, <em>Tailscale MagicDNS</em> (<code>ts.net → 100.100.100.100</code>), and <em>Active Directory</em>, plus a live <strong>Test</strong> bar (accepts domain names or raw IPs for automatic PTR testing).</li>
+        </ul>
+
+        <h3>LAN &amp; mDNS Tab</h3>
+        <p>Toggle <code>*.local</code> Bonjour/Avahi mDNS resolution, single-label hostname leak protection (keeps bare names like <code>nas</code> off public DNS), RFC 1918 private reverse PTR forwarding, and an optional default LAN router upstream fallback.</p>
+      </section>
+
+      <!-- 10. Encrypted DNS & Post-Quantum TLS -->
+      <section class="doc-section" id="encrypted-dns">
+        <div class="section-head">
+          <h2>10. Encrypted DNS (DoH / DoT) &amp; Post-Quantum TLS</h2>
+          <span class="section-tag">Settings → Encrypted DNS · NIST FIPS 203</span>
+        </div>
+        <p>Serve encrypted DNS directly to iPhones, iPads, Macs, Android devices, and web browsers without any third-party proxy, with live reconfiguration and zero daemon restart.</p>
+
+        <h3>Post-Quantum Ready TLS (NIST FIPS 203 ML-KEM)</h3>
+        <p>BlockerD protects against <em>"Harvest Now, Decrypt Later"</em> traffic collection natively across inbound DoH/DoT listeners, outbound DoH upstreams (Cloudflare/Google DoH negotiate ML-KEM today), blocklist downloads, alert webhooks, and HA sync:</p>
+        <ul>
+          <li><strong>Enabled ML-KEM Groups:</strong> <code>X25519MLKEM768</code>, <code>SecP256r1MLKEM768</code>, <code>SecP384r1MLKEM1024</code>.</li>
+          <li><strong>Hybrid Mode (Default):</strong> Prefers ML-KEM hybrid key exchange with seamless classical ECDHE fallback (<code>X25519</code>, <code>P-256</code>, <code>P-384</code>) for older devices.</li>
+          <li><strong>Strict PQ-Only Mode:</strong> Enforces TLS 1.3 and ML-KEM groups only (<code>-pq-tls strict</code> or portal selector), rejecting classical-only handshakes.</li>
+          <li><strong>Live Telemetry &amp; CNSA 2.0 Transition:</strong> View real-time negotiated upstream &amp; inbound curves right in the Encrypted DNS panel; self-signed certificates use <strong>ECDSA P-384</strong>.</li>
+        </ul>
+
+        <h3>Certificate Modes &amp; 1-Click Apple .mobileconfig</h3>
+        <ul>
+          <li><strong>4 Certificate Modes:</strong> Auto-generated 10-year <strong>Self-Signed ECDSA P-384</strong> (with LAN IPs &amp; hostname SANs), hot-reloaded <strong>Cert Files on Disk</strong> (certbot/acme.sh), <strong>Paste PEM</strong>, or automatic <strong>Let's Encrypt (TLS-ALPN-01)</strong>.</li>
+          <li><strong>Connect Devices Tab:</strong> Generate a 1-click iOS/iPadOS/macOS <code>.mobileconfig</code> profile (with optional Home Wi-Fi SSID scoping and embedded self-signed trust), plus copy-ready Android Private DNS (DoT <code>:853</code>) and Browser DoH endpoints.</li>
+        </ul>
+
+        <div class="callout tip">
+          <div><strong>On a trusted home LAN?</strong> Plain port-53 DNS inside your home network is already the fastest option with zero TLS overhead — BlockerD still encrypts your outbound upstream queries over Post-Quantum DoH automatically. Enable DoH/DoT for travel/5G remote access, iOS/Android profiles, or shared networks.</div>
+        </div>
+      </section>
+
+      <!-- 11. DNS Cache Inspector -->
+      <section class="doc-section" id="dns-cache">
+        <div class="section-head">
+          <h2>11. Live DNS Cache Inspector</h2>
+          <span class="section-tag">Settings → DNS Cache</span>
+        </div>
+        <p>BlockerD runs a 64-shard lock-striped DNS cache with serve-stale and background prefetching so hot domains resolve in microseconds.</p>
+        <ul>
+          <li>Inspect total cached entries, utilization %, hit rate, and freshness states (<code>fresh</code>, <code>prefetch</code>, <code>stale</code>).</li>
+          <li>View the <strong>Top Cache-Hit Domains</strong>, live TTL countdown bars, returned answer chips, and <code>NXDOMAIN</code> badges.</li>
+          <li>Evict any individual domain with 1 click or flush the entire cache immediately.</li>
+        </ul>
+      </section>
+
+      <!-- 12. Alert Webhooks -->
+      <section class="doc-section" id="webhooks">
+        <div class="section-head">
+          <h2>12. Alert Webhooks</h2>
+          <span class="section-tag">Settings → Alert Webhooks</span>
+        </div>
+        <p>Receive instant, non-blocking notifications when important events happen on your DNS server — without ever slowing down the DNS query hot path.</p>
+        <ul>
+          <li><strong>Supported Providers:</strong> Slack, Discord, ntfy, Gotify, and Generic JSON webhooks (with optional Bearer/Auth token, masked on read).</li>
+          <li><strong>Subscribable Events:</strong> Blocklist Sync Errors, Upstream DNS Outages, New LAN Client Devices, and Threat Intel Alerts.</li>
+          <li><strong>Built-In Reliability:</strong> 5-minute per-event deduplication cooldown prevents alert storms, plus a 1-click <strong>Send Test</strong> button and a live <strong>Delivery Log</strong> showing HTTP status codes and latency.</li>
+        </ul>
+      </section>
+
+      <!-- 13. Backup & Migration -->
+      <section class="doc-section" id="backup-migrate">
+        <div class="section-head">
+          <h2>13. Backup, Restore &amp; 1-Click Pi-hole / AdGuard Importer</h2>
+          <span class="section-tag">Settings → Backup &amp; Restore</span>
+        </div>
+        <ul>
+          <li><strong>BlockerD Native Backup:</strong> Export and restore your entire configuration (blocklists, custom rules, categories, clients, groups, schedules, Local DNS records &amp; forwarding rules) as a single JSON snapshot.</li>
+          <li><strong>1-Click Pi-hole &amp; AdGuard Home Migration:</strong> Drag and drop any of:
+            <ul>
+              <li>Pi-hole v5 Teleporter archive (<code>.tar.gz</code>)</li>
+              <li>Pi-hole v6 Teleporter archive (<code>.zip</code> with <code>gravity.db</code> + <code>pihole.toml</code>)</li>
+              <li>Pi-hole <code>custom.list</code></li>
+              <li><code>AdGuardHome.yaml</code></li>
+            </ul>
+            BlockerD runs an automatic <strong>dry-run preview</strong> showing exactly how many blocklists, allow/deny rules, Local DNS records, and named clients will be merged before touching your live config.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 14. PostgreSQL & HA Sync -->
+      <section class="doc-section" id="storage-ha">
+        <div class="section-head">
+          <h2>14. PostgreSQL Backend &amp; High Availability Sync</h2>
+          <span class="section-tag">SQLite · PostgreSQL · Active-Active</span>
+        </div>
+        <p>BlockerD works out of the box with zero-config embedded SQLite. For multi-million-row homelabs or multi-node clusters, point BlockerD at PostgreSQL:</p>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>Migrate SQLite → PostgreSQL &amp; Run</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. One-shot migration of existing SQLite config (+ optional historical query logs):
+blockerd -migrate-from /var/lib/blocker \
+         -migrate-queries \
+         -db-url "postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disable"
+
+# 2. Start BlockerD backed by PostgreSQL (all sibling nodes auto-sync via policy_rev):
+BLOCKER_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disable" blockerd</code></pre>
+        </div>
+
+        <h3>SQLite Primary → Replica Sync</h3>
+        <p>Running two SQLite nodes (e.g. two Raspberry Pis)? Point the replica at the primary using <code>-sync-from https://primary:8553 -sync-token &lt;token&gt;</code> — rules, blocklists, categories, clients, and Local DNS automatically stay in sync every 30 seconds.</p>
+      </section>
+
+      <!-- 15. Pro Features -->
+      <section class="doc-section" id="pro-features">
+        <div class="section-head">
+          <h2>15. BlockerD Pro: AI Threat Intel &amp; Enterprise SSO</h2>
+          <span class="section-tag">Optional License · 100% Core Remains Free</span>
+        </div>
+        <div class="callout pro">
+          <div><strong>Open-Core Promise:</strong> Every feature documented in Sections 1–14 is 100% free and open-source under Apache 2.0. BlockerD Pro adds local AI threat detection, opt-in LLM analysis, and enterprise SSO/RBAC.</div>
+        </div>
+        <ul>
+          <li><strong>Layer 1 — Offline Local AI Threat Intel:</strong> Real-time local scoring (0–100) for <code>dga</code> (algorithmic botnet domains), <code>tunneling</code> (DNS exfiltration), <code>phishing</code> (lookalike/brand spoofing), and <code>beaconing</code> (periodic C2 traffic) — runs 100% offline with zero cloud uploads.</li>
+          <li><strong>Layer 2 — Opt-In AI Domain Explainer:</strong> Click any suspicious domain for a plain-English risk breakdown using local <strong>Ollama</strong> or your own API key (Gemini, OpenAI, Anthropic).</li>
+          <li><strong>Portal SSO &amp; RBAC:</strong> Connect Okta, Microsoft Entra ID, Authentik, Keycloak, or Google Workspace via <strong>OIDC (PKCE)</strong> or <strong>SAML 2.0</strong> with IdP group mapping for <code>Admin</code> and <code>Read-Only</code> roles.</li>
+        </ul>
+      </section>
+
+      <!-- 16. CLI Flags -->
+      <section class="doc-section" id="cli-flags">
+        <div class="section-head">
+          <h2>16. CLI Flags &amp; Environment Variables</h2>
+          <span class="section-tag">blockerd --help</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Flag</th><th>Env Var</th><th>Default</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>-dns</code></td><td><code>BLOCKER_DNS</code></td><td><code>:53</code></td><td>UDP/TCP DNS listen address</td></tr>
+              <tr><td><code>-http</code></td><td><code>BLOCKER_HTTP</code></td><td><code>0.0.0.0:8553</code></td><td>Web Console &amp; REST API address</td></tr>
+              <tr><td><code>-upstreams</code></td><td><code>BLOCKER_UPSTREAMS</code></td><td>DoH + 1.1.1.1 / 9.9.9.9</td><td>Comma-separated upstream resolvers (IP:port or DoH URLs)</td></tr>
+              <tr><td><code>-pq-tls</code></td><td><code>BLOCKER_PQ_TLS</code></td><td><code>hybrid</code></td><td>Post-Quantum TLS mode: <code>hybrid</code> | <code>strict</code> (FIPS 203 ML-KEM)</td></tr>
+              <tr><td><code>-doh</code> / <code>-doh-addr</code></td><td><code>BLOCKER_DOH</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:8443</code></td><td>Enable RFC 8484 DNS-over-HTTPS listener</td></tr>
+              <tr><td><code>-dot</code> / <code>-dot-addr</code></td><td><code>BLOCKER_DOT</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:853</code></td><td>Enable RFC 7858 DNS-over-TLS listener</td></tr>
+              <tr><td><code>-db-url</code></td><td><code>BLOCKER_DB_URL</code></td><td><em>(SQLite)</em></td><td>PostgreSQL DSN for shared control plane &amp; query logs</td></tr>
+              <tr><td><code>-allowed-hosts</code></td><td><code>BLOCKER_ALLOWED_HOSTS</code></td><td><em>(auto LAN)</em></td><td>Extra HTTP Host headers permitted (for reverse proxies)</td></tr>
+              <tr><td><code>-sync-from</code></td><td><code>BLOCKER_SYNC_FROM</code></td><td><em>(off)</em></td><td>Primary BlockerD URL for HA replica synchronization</td></tr>
+              <tr><td><code>-metrics-public</code></td><td><code>BLOCKER_METRICS_PUBLIC</code></td><td><code>false</code></td><td>Allow unauthenticated Prometheus scraping of <code>/metrics</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 17. REST API & Metrics -->
+      <section class="doc-section" id="rest-api">
+        <div class="section-head">
+          <h2>17. REST API &amp; Prometheus Metrics</h2>
+          <span class="section-tag">Bearer Token Auth</span>
+        </div>
+        <p>Every action in the Web Console is backed by a clean JSON REST API. Authenticate using <code>Authorization: Bearer &lt;api-token&gt;</code>.</p>
+        <div class="code-wrap">
+          <div class="code-head"><span>Quick API Examples</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>TOKEN="$(sudo cat /var/lib/blocker/api-token)"
+BASE="http://127.0.0.1:8553"
+
+# Check health &amp; readiness (unauthenticated):
+curl -s "$BASE/healthz"
+
+# Inspect Encrypted DNS &amp; live Post-Quantum ML-KEM handshake stats:
+curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/encrypted-dns" | jq .pqc
+
+# Test a Conditional Forwarding rule live (domain or IP for PTR):
+curl -s -H "Authorization: Bearer $TOKEN" \
+  -X POST -d '{"name":"git.corp.example.com","type":"A"}' \
+  "$BASE/api/local-dns/test" | jq .
+
+# Scrape Prometheus metrics:
+curl -s -H "Authorization: Bearer $TOKEN" "$BASE/metrics"</code></pre>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Endpoint</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>GET /api/summary</code> · <code>/api/timeline</code></td><td>Overview KPIs and time-series traffic buckets</td></tr>
+              <tr><td><code>GET /api/queries</code> · <code>/api/events</code></td><td>Query history filter &amp; live SSE query stream</td></tr>
+              <tr><td><code>GET/POST/PATCH/DELETE /api/clients</code></td><td>Client devices, pause/resume, and <code>POST /api/clients/discover</code></td></tr>
+              <tr><td><code>GET/POST/DELETE /api/local-dns/records</code></td><td>Authoritative Local DNS records (A, AAAA, CNAME, wildcards)</td></tr>
+              <tr><td><code>GET/PUT /api/local-dns/config</code> · <code>POST /test</code></td><td>mDNS, LAN router fallback, multi-rule conditional forwarding &amp; live test</td></tr>
+              <tr><td><code>GET/PUT /api/encrypted-dns</code> · <code>/mobileconfig</code></td><td>DoH/DoT listeners, PQ TLS mode/stats &amp; Apple profile generator</td></tr>
+              <tr><td><code>GET/POST/PUT/DELETE /api/alerts</code></td><td>Alert Webhooks CRUD, delivery history &amp; <code>POST /api/alerts/{id}/test</code></td></tr>
+              <tr><td><code>GET /api/cache</code> · <code>DELETE /api/cache</code></td><td>Live DNS cache inspection &amp; selective/full eviction</td></tr>
+              <tr><td><code>GET /api/debug?domain=...</code></td><td>Full Domain Debugger pipeline trace</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer">
+        BlockerD Portal Documentation · <a href="https://blockerd.app/">blockerd.app</a> ·
+        <a href="https://github.com/blockerd-app/blockerd" target="_blank" rel="noopener">GitHub (Apache 2.0)</a> ·
+        <a href="https://downloads.blockerd.app/">Downloads</a>
+      </footer>
+    </main>
+
+    <!-- Right On-This-Page TOC -->
+    <aside class="toc" aria-label="On this page">
+      <div class="toc-title">On This Page</div>
+      <nav id="tocNav"></nav>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      // Theme persistence
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('themeBtn');
+      const saved = localStorage.getItem('blockerd-docs-theme');
+      const initial = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      const applyTheme = (t) => {
+        root.setAttribute('data-theme', t);
+        themeBtn.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+        localStorage.setItem('blockerd-docs-theme', t);
+      };
+      applyTheme(initial);
+      themeBtn.addEventListener('click', () => {
+        applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      // Mobile sidebar drawer
+      const sidebar = document.getElementById('sidebar');
+      const menuBtn = document.getElementById('menuBtn');
+      menuBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
+      sidebar.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', () => sidebar.classList.remove('open'));
+      });
+
+      // Copy buttons on all code blocks
+      document.querySelectorAll('.code-wrap').forEach((wrap) => {
+        const btn = wrap.querySelector('.copy-btn');
+        const code = wrap.querySelector('pre code');
+        if (!btn || !code) return;
+        btn.addEventListener('click', async () => {
+          const text = code.textContent || '';
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          btn.textContent = '✓ Copied';
+          btn.classList.add('copied');
+          setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.classList.remove('copied');
+          }, 1600);
+        });
+      });
+
+      // Build Right TOC + Scroll-Spy + Live Search Index
+      const sections = Array.from(document.querySelectorAll('section.doc-section'));
+      const tocNav = document.getElementById('tocNav');
+      const sideLinks = Array.from(document.querySelectorAll('.sidebar .nav-item'));
+      const index = [];
+
+      sections.forEach((sec) => {
+        const h2 = sec.querySelector('h2');
+        if (!h2) return;
+        const a = document.createElement('a');
+        a.href = '#' + sec.id;
+        a.textContent = h2.textContent.replace(/^\d+\.\s*/, '');
+        tocNav.appendChild(a);
+        index.push({
+          id: sec.id,
+          title: h2.textContent,
+          snippet: (sec.querySelector('p')?.textContent || '').slice(0, 110),
+          haystack: (h2.textContent + ' ' + sec.textContent).toLowerCase(),
+        });
+      });
+
+      const tocLinks = Array.from(tocNav.querySelectorAll('a'));
+      const setActive = (id) => {
+        sideLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === '#' + id));
+        tocLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === '#' + id));
+      };
+
+      const obs = new IntersectionObserver(
+        (entries) => {
+          const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+          if (vis.length) setActive(vis[0].target.id);
+        },
+        { rootMargin: '-80px 0px -65% 0px', threshold: 0.01 }
+      );
+      sections.forEach((s) => obs.observe(s));
+
+      // Instant Search (⌘K / /)
+      const input = document.getElementById('docSearch');
+      const results = document.getElementById('searchResults');
+      const renderSearch = () => {
+        const q = input.value.trim().toLowerCase();
+        if (!q) {
+          results.classList.remove('open');
+          results.innerHTML = '';
+          return;
+        }
+        const hits = index.filter((item) => item.haystack.includes(q)).slice(0, 8);
+        if (!hits.length) {
+          results.innerHTML = '<div class="search-item"><small>No matching documentation sections.</small></div>';
+        } else {
+          results.innerHTML = hits
+            .map((h) => `<a class="search-item" href="#${h.id}"><strong>${h.title}</strong><small>${h.snippet}…</small></a>`)
+            .join('');
+        }
+        results.classList.add('open');
+      };
+
+      input.addEventListener('input', renderSearch);
+      results.addEventListener('click', () => {
+        results.classList.remove('open');
+        input.value = '';
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-box')) results.classList.remove('open');
+      });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        } else if (e.key === 'Escape') {
+          results.classList.remove('open');
+          input.blur();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
