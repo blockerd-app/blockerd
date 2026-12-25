@@ -29,6 +29,23 @@ export type ImportResult = {
     invalid: { domain: string; error: string }[];
   };
   clients: { matched: number; created: number };
+  groups?: { added: number; merged: number };
+  schedules?: { added: number; existing: number };
+  apps?: { services_added: number; safesearch_added: number };
+  local_dns?: {
+    records_added: number;
+    records_existing: number;
+    rules_added: number;
+    config_updated: boolean;
+  };
+  settings?: {
+    upstreams_updated: boolean;
+    retain_days_updated: boolean;
+    encrypted_dns_updated: boolean;
+    webhooks_added: number;
+    webhooks_existing: number;
+  };
+  warnings?: string[];
 };
 export type MigrateImportResult = ImportResult & {
   source: string;

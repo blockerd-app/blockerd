@@ -1,9 +1,13 @@
-name: blocker-server
+name: blockerd-server
 arch: ${ARCH}
 platform: linux
 version: ${VERSION}
 section: net
 priority: optional
+replaces:
+  - blocker-server
+conflicts:
+  - blocker-server
 maintainer: BlockerD <hello@blockerd.app>
 description: |
   BlockerD DNS Server (Headless Multi-Client)
@@ -11,7 +15,7 @@ description: |
   Bonjour/mDNS LAN discovery, and per-client policies for macOS, Windows, and
   Linux BlockerD apps.
 homepage: https://blockerd.app
-license: MIT
+license: Apache-2.0
 
 contents:
   - src: build.noindex/linux-server-stage/blockerd

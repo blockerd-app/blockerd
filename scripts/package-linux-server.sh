@@ -26,7 +26,7 @@ else
     export VITE_EDITION=community
 fi
 
-echo "=== Packaging Blocker DNS Server v${VERSION} (${EDITION}) for Linux (${ARCHES}) ==="
+echo "=== Packaging BlockerD DNS Server v${VERSION} (${EDITION}) for Linux (${ARCHES}) ==="
 if [ "$EDITION" = "pro" ]; then
     echo "  License config: server=${BLOCKER_LICENSE_SERVER:-<none>} pubkey=$([ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && echo set || echo '<none>')"
 fi
@@ -63,13 +63,13 @@ for ARCH in $ARCHES; do
     export VERSION ARCH
     (
         cd "$REPO_ROOT"
-        run_nfpm package --config deploy/linux-server/nfpm.yaml --packager deb --target "$OUT_DIR/BlockerServer-linux-${ARCH}.deb"
-        run_nfpm package --config deploy/linux-server/nfpm.yaml --packager rpm --target "$OUT_DIR/BlockerServer-linux-${ARCH}.rpm"
+        run_nfpm package --config deploy/linux-server/nfpm.yaml --packager deb --target "$OUT_DIR/BlockerD-Server-linux-${ARCH}.deb"
+        run_nfpm package --config deploy/linux-server/nfpm.yaml --packager rpm --target "$OUT_DIR/BlockerD-Server-linux-${ARCH}.rpm"
     )
 
     # Also produce a universal .tar.gz with an install.sh for any Linux distro
     TAR_ROOT="$REPO_ROOT/build.noindex/linux-server-tar/$ARCH"
-    TAR_STAGE="$TAR_ROOT/blocker-server-${VERSION}-linux-${ARCH}"
+    TAR_STAGE="$TAR_ROOT/blockerd-server-${VERSION}-linux-${ARCH}"
     rm -rf "$TAR_ROOT"
     mkdir -p "$TAR_STAGE"
     cp "$STAGE_DIR/blockerd" "$TAR_STAGE/"
@@ -88,9 +88,9 @@ install -Dm644 "$DIR/99-blocker.conf" /etc/sysctl.d/99-blocker.conf
 sh "$DIR/setup.sh"
 EOF
     chmod +x "$TAR_STAGE/install.sh" "$TAR_STAGE/setup.sh" "$TAR_STAGE/uninstall.sh"
-    tar -C "$TAR_ROOT" -czf "$OUT_DIR/BlockerServer-linux-${ARCH}.tar.gz" "blocker-server-${VERSION}-linux-${ARCH}"
+    tar -C "$TAR_ROOT" -czf "$OUT_DIR/BlockerD-Server-linux-${ARCH}.tar.gz" "blockerd-server-${VERSION}-linux-${ARCH}"
 done
 
 echo
 echo "Success! Created Linux Server packages in $OUT_DIR:"
-ls -lh "$OUT_DIR"/BlockerServer-linux-*
+ls -lh "$OUT_DIR"/BlockerD-Server-linux-*

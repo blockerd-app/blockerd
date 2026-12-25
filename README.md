@@ -100,7 +100,7 @@ dig @127.0.0.1 -p 5300 doubleclick.net
 make packagelinux-server
 
 # Install on Debian / Ubuntu / Raspberry Pi OS
-sudo apt install ./build.noindex/linux-server/BlockerServer-linux-arm64.deb
+sudo apt install ./build.noindex/linux-server/BlockerD-Server-linux-arm64.deb
 ```
 
 ### 3. Docker

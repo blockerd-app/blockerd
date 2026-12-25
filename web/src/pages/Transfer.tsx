@@ -17,21 +17,70 @@ import { useToast } from "../components/Toast";
 function Summary({ r }: { r: ImportResult }) {
   const d = r.dry_run;
   const skipped = r.lists.invalid.length + r.rules.invalid.length;
+  const verb = d ? "to add" : "added";
+  const settingsNotes: string[] = [];
+  if (r.settings?.upstreams_updated) settingsNotes.push("Upstream DNS");
+  if (r.settings?.retain_days_updated) settingsNotes.push("Log retention");
+  if (r.settings?.encrypted_dns_updated) settingsNotes.push("Encrypted DNS & PQ TLS");
+  if (r.settings && (r.settings.webhooks_added > 0 || r.settings.webhooks_existing > 0)) {
+    settingsNotes.push(
+      `${r.settings.webhooks_added} webhook${r.settings.webhooks_added === 1 ? "" : "s"} ${verb}` +
+        (r.settings.webhooks_existing > 0 ? ` (${r.settings.webhooks_existing} existing)` : ""),
+    );
+  }
   return (
     <div className="hint">
-      <ul style={{ paddingLeft: "20px", marginBottom: "20px", lineHeight: "1.6" }}>
+      <ul style={{ paddingLeft: "20px", marginBottom: "16px", lineHeight: "1.65" }}>
         <li>
-          Block lists: {r.lists.added} {d ? "to add" : "added"}, {r.lists.existing} already here
-          (left as they are)
+          <strong>Block lists &amp; Categories:</strong> {r.lists.added} {verb}, {r.lists.existing} already present
         </li>
         <li>
-          Rules: {r.rules.added} {d ? "to add" : "added"}, {r.rules.merged}{" "}
+          <strong>Allow &amp; Deny Rules:</strong> {r.rules.added} {verb}, {r.rules.merged}{" "}
           {d ? "to widen" : "widened"}, {r.rules.unchanged} unchanged
         </li>
         <li>
-          Clients: {r.clients.matched} matched, {r.clients.created} {d ? "to create" : "created"}
+          <strong>Clients:</strong> {r.clients.matched} matched, {r.clients.created} {d ? "to create" : "created"}
         </li>
+        {r.groups && (
+          <li>
+            <strong>Client Groups:</strong> {r.groups.added} {verb}, {r.groups.merged} {d ? "to merge" : "merged"}
+          </li>
+        )}
+        {r.schedules && (
+          <li>
+            <strong>Schedules:</strong> {r.schedules.added} {verb}, {r.schedules.existing} already present
+          </li>
+        )}
+        {r.apps && (
+          <li>
+            <strong>Apps &amp; SafeSearch:</strong> {r.apps.services_added} app blocks, {r.apps.safesearch_added} SafeSearch policies {verb}
+          </li>
+        )}
+        {r.local_dns && (
+          <li>
+            <strong>Local DNS &amp; Forwarding:</strong> {r.local_dns.records_added} records {verb} ({r.local_dns.records_existing} existing), {r.local_dns.rules_added} forwarding rules {verb}
+            {r.local_dns.config_updated ? " · LAN config updated" : ""}
+          </li>
+        )}
+        {settingsNotes.length > 0 && (
+          <li>
+            <strong>Server Settings:</strong> {settingsNotes.join(" · ")}
+          </li>
+        )}
       </ul>
+      {!!r.warnings?.length && (
+        <div className="migrate-warnings" style={{ marginBottom: 14 }}>
+          <div className="migrate-warnings-head">
+            <AlertTriangle size={14} />
+            <span>Import notes</span>
+          </div>
+          <ul>
+            {r.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {skipped > 0 && (
         <details open>
           <summary className="error">
@@ -154,6 +203,10 @@ export default function Transfer() {
 
   const [lists, setLists] = useState(true);
   const [rules, setRules] = useState(true);
+  const [clients, setClients] = useState(true);
+  const [apps, setApps] = useState(true);
+  const [localDns, setLocalDns] = useState(true);
+  const [settings, setSettings] = useState(true);
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);
@@ -167,14 +220,42 @@ export default function Transfer() {
   const [migDragging, setMigDragging] = useState(false);
 
   const invalidateAll = () => {
-    for (const k of ["lists", "rules", "clients", "categories", "local-dns-records", "summary"]) {
+    for (const k of [
+      "lists",
+      "rules",
+      "clients",
+      "categories",
+      "groups",
+      "schedules",
+      "services",
+      "safesearch",
+      "local-dns-records",
+      "local-dns-config",
+      "upstreams",
+      "encrypted-dns",
+      "alerts",
+      "summary",
+    ]) {
       qc.invalidateQueries({ queryKey: [k] });
     }
   };
 
+  const selectedSections = [
+    lists && "lists",
+    rules && "rules",
+    clients && "clients",
+    apps && "apps",
+    localDns && "local_dns",
+    settings && "settings",
+  ].filter(Boolean) as string[];
+
   const download = useMutation({
-    mutationFn: () =>
-      api.exportFile([lists && "lists", rules && "rules"].filter(Boolean) as string[]),
+    mutationFn: () => {
+      if (selectedSections.length === 0) {
+        return Promise.reject(new Error("Select at least one section to export"));
+      }
+      return api.exportFile(selectedSections);
+    },
     onSuccess: ({ blob, name }) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -269,9 +350,9 @@ export default function Transfer() {
         </div>
       </div>
       <div className="hint" style={{ marginBottom: "var(--panel-gap)" }}>
-        The export holds block list sources, rules and the clients that client-limited rules refer
-        to. It never holds tokens or the query log, and the domains inside lists are downloaded
-        again by whichever server imports it.
+        Export a portable JSON backup of your blocklists, rules, clients, groups, schedules, app blocks,
+        SafeSearch, Local DNS &amp; forwarding rules, and server settings. Secrets (API tokens, TLS private keys,
+        webhook tokens, license keys) and query logs are never exported.
       </div>
 
       {/* Export BlockerD Backup */}
@@ -285,21 +366,37 @@ export default function Transfer() {
                 </div>
                 <div>
                   <h2>Export Backup</h2>
-                  <p className="panel-subtitle">Click to download configuration</p>
+                  <p className="panel-subtitle">Click to download selected configuration ({selectedSections.length} of 6 sections)</p>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="bar" style={{ marginTop: "16px" }}>
+        <div className="bar" style={{ marginTop: "16px", flexWrap: "wrap" }}>
           <label className="checkbox-chip">
             <input type="checkbox" checked={lists} onChange={(e) => setLists(e.target.checked)} />{" "}
-            Block lists
+            Block lists &amp; Categories
           </label>
           <label className="checkbox-chip">
             <input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} />{" "}
-            Rules
+            Allow &amp; Deny Rules
+          </label>
+          <label className="checkbox-chip">
+            <input type="checkbox" checked={clients} onChange={(e) => setClients(e.target.checked)} />{" "}
+            Clients, Groups &amp; Schedules
+          </label>
+          <label className="checkbox-chip">
+            <input type="checkbox" checked={apps} onChange={(e) => setApps(e.target.checked)} />{" "}
+            Apps &amp; SafeSearch
+          </label>
+          <label className="checkbox-chip">
+            <input type="checkbox" checked={localDns} onChange={(e) => setLocalDns(e.target.checked)} />{" "}
+            Local DNS &amp; Forwarding
+          </label>
+          <label className="checkbox-chip">
+            <input type="checkbox" checked={settings} onChange={(e) => setSettings(e.target.checked)} />{" "}
+            Upstreams, Encrypted DNS &amp; Webhooks
           </label>
         </div>
       </section>

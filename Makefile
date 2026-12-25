@@ -236,8 +236,8 @@ package-mac-release: ## build universal macOS DMG + SHA256SUMS.txt + Homebrew Ca
 	VERSION=$(VERSION) ./scripts/package-mac-release.sh
 
 package-release: package-mac-release packagelinux-server ## build macOS universal DMG + Linux/Pi server packages + combined SHA256SUMS.txt
-	@cp $(BUILD_DIR)/linux-server/BlockerServer-linux-* $(BUILD_DIR)/releases/v$(VERSION)/
-	@(cd $(BUILD_DIR)/releases/v$(VERSION) && shasum -a 256 BlockerD-macos-universal.dmg BlockerServer-linux-* > SHA256SUMS.txt)
+	@cp $(BUILD_DIR)/linux-server/BlockerD-Server-linux-* $(BUILD_DIR)/releases/v$(VERSION)/
+	@(cd $(BUILD_DIR)/releases/v$(VERSION) && shasum -a 256 BlockerD-macos-universal.dmg BlockerD-Server-linux-* > SHA256SUMS.txt)
 	@echo "All v$(VERSION) release artifacts ready in $(BUILD_DIR)/releases/v$(VERSION)/"
 
 upload-r2: ## upload build.noindex/releases/v$(VERSION) to Cloudflare R2 (default bucket: blockerd-downloads)
