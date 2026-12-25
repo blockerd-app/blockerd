@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 
 type StatusFilter = 'all' | 'online' | 'offline' | 'paused'
-type ManageTab = 'categories' | 'rules' | 'access'
+type ManageTab = 'overview' | 'categories' | 'rules' | 'access'
 
 const accessLabel = (c: Client) => (c.revoked ? 'Revoked' : c.enrolled ? 'Has token' : 'No token')
 
@@ -60,6 +60,7 @@ function ClientManageModal({
   client,
   categories,
   rules,
+  memberGroups,
   readOnly,
   onClose,
   onChanged,
@@ -68,13 +69,14 @@ function ClientManageModal({
   client: Client | null
   categories: Category[]
   rules: Rule[]
+  memberGroups: ClientGroup[]
   readOnly: boolean
   onClose: () => void
   onChanged: () => void
   onIssueToken: (c: Client) => void
 }) {
   const toast = useToast()
-  const [tab, setTab] = useState<ManageTab>('categories')
+  const [tab, setTab] = useState<ManageTab>('overview')
   const [catSearch, setCatSearch] = useState('')
   const [busyCatId, setBusyCatId] = useState<string | null>(null)
   const [ruleDomain, setRuleDomain] = useState('')
@@ -82,10 +84,11 @@ function ClientManageModal({
   const [nameDraft, setNameDraft] = useState(client?.name ?? '')
   const [newIP, setNewIP] = useState('')
 
-  // Sync name draft when switching to a different client
+  // Sync drafts when switching to a different client
   const [lastId, setLastId] = useState<string | null>(null)
   if (client && client.id !== lastId) {
     setLastId(client.id)
+    setTab('overview')
     setNameDraft(client.name)
     setNewIP('')
     setRuleDomain('')
@@ -311,6 +314,17 @@ function ClientManageModal({
           <button
             type="button"
             role="tab"
+            aria-selected={tab === 'overview'}
+            className={`client-tab-btn ${tab === 'overview' ? 'active' : ''}`}
+            onClick={() => setTab('overview')}
+          >
+            <Laptop size={14} />
+            <span>Overview &amp; IPs</span>
+            {client.ips.length > 0 && <span className="client-tab-count">{client.ips.length}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === 'categories'}
             className={`client-tab-btn ${tab === 'categories' ? 'active' : ''}`}
             onClick={() => setTab('categories')}
@@ -341,14 +355,163 @@ function ClientManageModal({
               onClick={() => setTab('access')}
             >
               <Shield size={14} />
-              <span>Protection &amp; Access</span>
+              <span>Access</span>
             </button>
           )}
         </div>
 
+        {/* Tab 1: Overview, Identity, Network IPs & Hardware Discovery */}
+        {tab === 'overview' && (
+          <div key="overview" className="client-tab-panel view-fade">
+            <div className="client-access-card">
+              <div className="client-rules-heading">Device Name &amp; Network IPs</div>
+              {readOnly ? (
+                <div style={{ fontWeight: 600, marginBottom: 10 }}>{client.name}</div>
+              ) : (
+                <div className="bar" style={{ marginBottom: 12 }}>
+                  <input
+                    className="grow form-input"
+                    value={nameDraft}
+                    placeholder="Device name"
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === 'Enter' &&
+                        nameDraft.trim() &&
+                        nameDraft.trim() !== client.name &&
+                        !patchClient.isPending
+                      ) {
+                        patchClient.mutate({ name: nameDraft.trim() })
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={!nameDraft.trim() || nameDraft.trim() === client.name || patchClient.isPending}
+                    onClick={() => patchClient.mutate({ name: nameDraft.trim() })}
+                  >
+                    Save Name
+                  </button>
+                </div>
+              )}
+
+              <div className="scope" style={{ marginBottom: readOnly ? 0 : 10 }}>
+                {client.ips.length === 0 ? (
+                  <span className="hint" style={{ fontSize: 12.5 }}>
+                    No IP addresses assigned yet
+                  </span>
+                ) : (
+                  client.ips.map((a) => (
+                    <span className="chip" key={a}>
+                      {a}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${a}`}
+                          onClick={() => patchClient.mutate({ remove_ips: [a] })}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  ))
+                )}
+              </div>
+
+              {!readOnly && (
+                <div className="bar">
+                  <input
+                    className="grow form-input"
+                    placeholder="Add IP address (e.g. 10.0.2.105)"
+                    value={newIP}
+                    onChange={(e) => setNewIP(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newIP.trim()) {
+                        patchClient.mutate({ add_ips: [newIP.trim()] })
+                        setNewIP('')
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={!newIP.trim() || patchClient.isPending}
+                    onClick={() => {
+                      if (!newIP.trim()) return
+                      patchClient.mutate({ add_ips: [newIP.trim()] })
+                      setNewIP('')
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>Add IP</span>
+                  </button>
+                </div>
+              )}
+
+              {memberGroups.length > 0 && (
+                <div className="client-overview-groups">
+                  <span className="client-discovery-k">Groups</span>
+                  <div className="grp-chips">
+                    {memberGroups.map((g) => (
+                      <span key={g.id} className="grp-badge-pill">
+                        <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
+                        <span>{g.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="client-access-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div className="client-rules-heading" style={{ margin: 0 }}>
+                  Discovered Hardware &amp; LAN Info
+                </div>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    disabled={probeClient.isPending || client.ips.length === 0}
+                    onClick={() => probeClient.mutate()}
+                  >
+                    <Radar size={13} className={probeClient.isPending ? 'spin' : ''} />
+                    <span>{probeClient.isPending ? 'Probing…' : 'Re-probe'}</span>
+                  </button>
+                )}
+              </div>
+              <div className="client-discovery-grid">
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Hostname</span>
+                  <span className="client-discovery-v" title={client.hostname || 'Not discovered'}>
+                    {client.hostname ? <code>{client.hostname}</code> : '—'}
+                  </span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">MAC Address</span>
+                  <span className="client-discovery-v" title={client.mac || 'Not in ARP table'}>
+                    {client.mac ? <code>{client.mac}</code> : '—'}
+                  </span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Hardware Vendor</span>
+                  <span className="client-discovery-v">{client.vendor || '—'}</span>
+                </div>
+                <div className="client-discovery-kv">
+                  <span className="client-discovery-k">Device Type</span>
+                  <span className="client-discovery-v">
+                    {client.device_type ? deviceTypeLabel(client.device_type) : '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Tab 1: Per-Client Categories */}
         {tab === 'categories' && (
-          <div className="client-tab-panel">
+          <div key="categories" className="client-tab-panel view-fade">
             <p className="hint" style={{ margin: '0 0 10px', fontSize: 12.5 }}>
               Toggle content categories specifically for <strong>{client.name}</strong> (works even
               while the device is offline — applies automatically as soon as it queries DNS).
@@ -423,7 +586,7 @@ function ClientManageModal({
 
         {/* Tab 2: Per-Client Rules */}
         {tab === 'rules' && (
-          <div className="client-tab-panel">
+          <div key="rules" className="client-tab-panel view-fade">
             <p className="hint" style={{ margin: '0 0 10px', fontSize: 12.5 }}>
               Add allow or deny rules scoped directly to <strong>{client.name}</strong>. An allow
               rule overrides all blocklists and categories for this client.
@@ -532,11 +695,14 @@ function ClientManageModal({
           </div>
         )}
 
-        {/* Tab 3: Protection & Access */}
+        {/* Tab 4: Access & Controls */}
         {tab === 'access' && (
-          <div className="client-tab-panel">
+          <div key="access" className="client-tab-panel view-fade">
             <div className="client-access-card">
               <div className="client-rules-heading">Pause / Resume DNS Filtering</div>
+              <p className="client-access-desc">
+                Temporarily bypass ad, tracker, and category blocking for <strong>{client.name}</strong> only.
+              </p>
               <div className="client-pause-bar">
                 {client.paused ? (
                   <button
@@ -573,94 +739,10 @@ function ClientManageModal({
             </div>
 
             <div className="client-access-card">
-              <div className="client-rules-heading">Device Identity &amp; IPs</div>
-              <div className="bar" style={{ marginBottom: 10 }}>
-                <input
-                  className="grow form-input"
-                  value={nameDraft}
-                  placeholder="Device name"
-                  onChange={(e) => setNameDraft(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={!nameDraft.trim() || nameDraft.trim() === client.name || patchClient.isPending}
-                  onClick={() => patchClient.mutate({ name: nameDraft.trim() })}
-                >
-                  Save Name
-                </button>
-              </div>
-              <div className="scope" style={{ marginBottom: 6 }}>
-                {client.ips.map((a) => (
-                  <span className="chip" key={a}>
-                    {a}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${a}`}
-                      onClick={() => patchClient.mutate({ remove_ips: [a] })}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-                <input
-                  className="small"
-                  placeholder="+ Add IP (Enter)"
-                  value={newIP}
-                  onChange={(e) => setNewIP(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newIP.trim()) {
-                      patchClient.mutate({ add_ips: [newIP.trim()] })
-                      setNewIP('')
-                    }
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="client-access-card">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div className="client-rules-heading" style={{ margin: 0 }}>
-                  Auto-Discovered Hardware
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  disabled={probeClient.isPending || client.ips.length === 0}
-                  onClick={() => probeClient.mutate()}
-                >
-                  <Radar size={13} className={probeClient.isPending ? 'spin' : ''} />
-                  <span>{probeClient.isPending ? 'Probing…' : 'Re-probe Device'}</span>
-                </button>
-              </div>
-              <div className="client-discovery-grid">
-                <div className="client-discovery-kv">
-                  <span className="client-discovery-k">Hostname</span>
-                  <span className="client-discovery-v" title={client.hostname || 'Not discovered'}>
-                    {client.hostname ? <code>{client.hostname}</code> : '—'}
-                  </span>
-                </div>
-                <div className="client-discovery-kv">
-                  <span className="client-discovery-k">MAC Address</span>
-                  <span className="client-discovery-v" title={client.mac || 'Not in ARP table'}>
-                    {client.mac ? <code>{client.mac}</code> : '—'}
-                  </span>
-                </div>
-                <div className="client-discovery-kv">
-                  <span className="client-discovery-k">Hardware Vendor</span>
-                  <span className="client-discovery-v">{client.vendor || '—'}</span>
-                </div>
-                <div className="client-discovery-kv">
-                  <span className="client-discovery-k">Device Type</span>
-                  <span className="client-discovery-v">
-                    {client.device_type ? deviceTypeLabel(client.device_type) : '—'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="client-access-card">
-              <div className="client-rules-heading">Client Token &amp; Access</div>
+              <div className="client-rules-heading">Client Token &amp; API Access</div>
+              <p className="client-access-desc">
+                Allows the BlockerD desktop app on this device to view its own logs and toggle its own rules.
+              </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span
                   className={`badge ${client.revoked ? 'badge-block' : client.enrolled ? 'badge-allow' : 'badge-neutral'}`}
@@ -698,10 +780,22 @@ function ClientManageModal({
                     </button>
                   )
                 )}
+              </div>
+            </div>
+
+            <div className="client-access-card danger">
+              <div className="client-danger-row">
+                <div>
+                  <div className="client-rules-heading" style={{ marginBottom: 2 }}>
+                    Remove Device
+                  </div>
+                  <p className="client-access-desc" style={{ margin: 0 }}>
+                    Deletes this client profile, IP bindings, and device-specific rules.
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="btn btn-sm btn-danger-outline"
-                  style={{ marginLeft: 'auto' }}
                   onClick={() =>
                     confirm(`Remove ${client.name} and its client-specific bindings?`) &&
                     deleteClient.mutate()
@@ -725,7 +819,6 @@ function Row({
   ruleCount,
   memberGroups,
   readOnly,
-  patch,
   del,
   togglePause,
   onManage,
@@ -735,132 +828,88 @@ function Row({
   ruleCount: number
   memberGroups: ClientGroup[]
   readOnly: boolean
-  patch: (b: Parameters<typeof api.patchClient>[1]) => void
   del: () => void
   togglePause: () => void
   onManage: () => void
 }) {
-  const [name, setName] = useState(c.name)
-  const [ip, setIp] = useState('')
+  const primaryIP = c.ips[0] ?? ''
+  const extraIPCount = Math.max(0, c.ips.length - 1)
+  const knownVendor = c.vendor && c.vendor !== 'Private MAC' ? c.vendor : ''
+  const showIPSub = primaryIP && primaryIP !== c.name
+  const hasPolicy = memberGroups.length > 0 || categoryCount > 0 || ruleCount > 0
+  const statusState = c.paused ? 'paused' : c.online ? 'online' : 'offline'
+  const statusTitle = c.paused
+    ? `Paused (${formatPauseRemaining(c.pause_until)})`
+    : c.online
+      ? 'Online'
+      : 'Offline'
+
   return (
-    <tr>
-      <td>
-        <div className="client-status-stack">
-          <span className={`client-status-pill ${c.online ? 'online' : 'offline'}`}>
-            <span className="status-dot" />
-            {c.online ? 'Online' : 'Offline'}
-          </span>
-          {c.paused && (
-            <span className="badge badge-warning" title={`Paused ${formatPauseRemaining(c.pause_until)}`}>
-              Paused
-            </span>
-          )}
-        </div>
-      </td>
+    <tr className="client-row-clickable" onClick={onManage}>
       <td>
         <div className="client-name-cell">
           <span
             className={`client-device-icon ${c.vendor || c.device_type ? 'identified' : ''}`}
-            title={
-              [c.vendor, deviceTypeLabel(c.device_type)].filter(Boolean).join(' · ') ||
-              'Network device'
-            }
+            title={[statusTitle, knownVendor, deviceTypeLabel(c.device_type)].filter(Boolean).join(' · ')}
           >
             <DeviceIcon type={c.device_type} size={15} />
+            <span className={`client-icon-dot ${statusState}`} aria-label={statusTitle} />
           </span>
           <div className="client-name-stack">
-            {readOnly ? (
-              <strong>{c.name}</strong>
-            ) : (
-              <input
-                className="form-input client-name-input"
-                value={name}
-                aria-label={`Name for ${c.name}`}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={() => name.trim() && name !== c.name && patch({ name })}
-              />
-            )}
-            {(c.vendor || c.mac || (c.hostname && c.hostname !== c.name) || c.auto) && (
-              <div className="client-meta-row">
-                {c.vendor && (
-                  <span
-                    className={`vendor-pill ${c.vendor === 'Private MAC' ? 'private' : ''}`}
-                    title={
-                      c.vendor === 'Private MAC'
-                        ? 'Locally administered randomized Wi-Fi MAC address'
-                        : `Manufacturer resolved from IEEE OUI (${c.mac})`
-                    }
-                  >
-                    {c.vendor}
-                  </span>
-                )}
-                {c.mac && <span className="mac-tag">{c.mac}</span>}
-                {c.hostname &&
-                  c.hostname.toLowerCase() !== c.name.toLowerCase() &&
-                  c.hostname.toLowerCase() !== `${c.name.toLowerCase()}.local` && (
-                    <span className="host-tag" title="Discovered LAN hostname">
-                      {c.hostname}
-                    </span>
-                  )}
-                {c.auto && !c.vendor && !c.mac && !c.hostname && (
-                  <span>Discovered from DNS traffic</span>
-                )}
-              </div>
-            )}
+            <div className="client-primary-line">
+              <span className="client-display-name">{c.name}</span>
+              {c.paused && (
+                <span className="badge badge-warning" title={`Paused ${formatPauseRemaining(c.pause_until)}`}>
+                  Paused
+                </span>
+              )}
+            </div>
+            <div className="client-sub-line">
+              {showIPSub ? (
+                <code className="client-sub-ip" title={c.ips.join(', ')}>
+                  {primaryIP}
+                </code>
+              ) : (
+                <span>{c.online ? 'Online' : 'Offline'}</span>
+              )}
+              {extraIPCount > 0 && (
+                <span className="client-extra-ips" title={c.ips.join(', ')}>
+                  +{extraIPCount} IP{extraIPCount > 1 ? 's' : ''}
+                </span>
+              )}
+              {knownVendor && (
+                <>
+                  <span className="sep">·</span>
+                  <span>{knownVendor}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </td>
       <td>
-        <div className="scope">
-          {c.ips.map((a) => (
-            <span className="chip" key={a}>
-              {a}
-              {!readOnly && (
-                <button aria-label={`Remove ${a}`} onClick={() => patch({ remove_ips: [a] })}>
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-          {!readOnly && (
-            <input
-              className="small"
-              placeholder="+ IP"
-              value={ip}
-              onChange={(e) => setIp(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && ip.trim()) {
-                  patch({ add_ips: [ip.trim()] })
-                  setIp('')
-                }
-              }}
-            />
-          )}
-        </div>
-      </td>
-      <td>
-        <div className="client-policy-cell">
-          <button
-            type="button"
-            className="client-policy-summary"
-            onClick={onManage}
-            title="Click to manage categories and rules for this client"
-          >
-            <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
-            <span className="sep">·</span>
-            <span>{ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}</span>
-          </button>
-          {memberGroups.length > 0 && (
-            <div className="grp-chips" style={{ marginTop: 4 }}>
-              {memberGroups.map((g) => (
-                <span key={g.id} className="grp-badge-pill">
-                  <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
-                  <span>{g.name}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        {hasPolicy ? (
+          <div className="client-policy-pills">
+            {memberGroups.map((g) => (
+              <span key={g.id} className="grp-badge-pill">
+                <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
+                <span>{g.name}</span>
+              </span>
+            ))}
+            {categoryCount > 0 && (
+              <span className="client-policy-pill">
+                {categoryCount} {categoryCount === 1 ? 'category' : 'categories'}
+              </span>
+            )}
+            {ruleCount > 0 && (
+              <span className="client-policy-pill">
+                {ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="client-policy-default">Default</span>
+        )}
       </td>
       <td
         className="cell-time"
@@ -868,28 +917,29 @@ function Row({
       >
         {formatLastSeen(c.last_seen)}
       </td>
-      <td className="text-right">
+      <td className="text-right" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           {!readOnly && (
             <button
               type="button"
-              className="btn btn-sm btn-ghost"
+              className="btn-icon-table ghost"
               title={c.paused ? `Resume filtering for ${c.name}` : `Pause filtering for ${c.name} (30m)`}
+              aria-label={c.paused ? `Resume ${c.name}` : `Pause ${c.name}`}
               onClick={togglePause}
             >
-              {c.paused ? <Play size={13} /> : <Pause size={13} />}
-              <span>{c.paused ? 'Resume' : 'Pause'}</span>
+              {c.paused ? <Play size={14} /> : <Pause size={14} />}
             </button>
           )}
           <button type="button" className="btn btn-sm btn-secondary" onClick={onManage}>
             <SlidersHorizontal size={13} />
-            <span>{readOnly ? 'View' : 'Manage'}</span>
+            <span>{readOnly ? 'Details' : 'Manage'}</span>
           </button>
           {!readOnly && (
             <button
               type="button"
               className="btn-icon-table ghost"
               title={`Remove client ${c.name}`}
+              aria-label={`Remove ${c.name}`}
               onClick={() => confirm(`Remove ${c.name}?`) && del()}
             >
               <Trash2 size={14} />
@@ -1195,7 +1245,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       </div>
 
       {!!pending.data?.length && (
-        <div className="panel" style={{ background: 'var(--panel-card)', marginBottom: 20 }}>
+        <div className="panel" style={{ background: 'var(--panel-card)', marginBottom: 'var(--panel-gap)' }}>
           <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Devices Waiting for Approval</h3>
           <div className="table-responsive">
             <table className="modern-table clients-table">
@@ -1249,10 +1299,8 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
             <table className="modern-table clients-table">
               <thead>
                 <tr>
-                  <th>Status</th>
-                  <th>Device Name</th>
-                  <th>Network IP Addresses</th>
-                  <th>Client Policies</th>
+                  <th>Device</th>
+                  <th>Policy</th>
                   <th>Last Active</th>
                   <th className="text-right">Actions</th>
                 </tr>
@@ -1268,13 +1316,12 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
                   const memberGroups = allGroups.filter((g) => g.clients.includes(c.id))
                   return (
                     <Row
-                      key={c.id + c.name}
+                      key={c.id}
                       c={c}
                       categoryCount={catCount}
                       ruleCount={ruleCount}
                       memberGroups={memberGroups}
                       readOnly={readOnly}
-                      patch={(b) => patch.mutate({ id: c.id, b })}
                       del={() => del.mutate(c.id)}
                       togglePause={() => togglePause.mutate(c)}
                       onManage={() => setManagedId(c.id)}
@@ -1297,11 +1344,12 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
       )}
       </div>
 
-      {/* Manage Client Modal (Categories, Rules, Protection & Access) */}
+      {/* Manage Client Modal (Overview & IPs, Categories, Rules, Access) */}
       <ClientManageModal
         client={managedClient}
         categories={allCats}
         rules={allRules}
+        memberGroups={managedClient ? allGroups.filter((g) => g.clients.includes(managedClient.id)) : []}
         readOnly={readOnly}
         onClose={() => setManagedId(null)}
         onChanged={done}
