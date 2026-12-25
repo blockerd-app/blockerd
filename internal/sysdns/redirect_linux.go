@@ -14,6 +14,11 @@ import (
 
 const nftTable = "blocker"
 
+var interfaceExists = func(name string) bool {
+	_, err := net.InterfaceByName(name)
+	return err == nil
+}
+
 func withStdin(s string) cmdOpt {
 	return func(c *exec.Cmd) { c.Stdin = strings.NewReader(s) }
 }
@@ -28,7 +33,7 @@ func EnablePF(port int, lanIf string) error {
 		if strings.ContainsAny(lanIf, "\"\\ \n") {
 			return fmt.Errorf("invalid interface name %q", lanIf)
 		}
-		if _, err := net.InterfaceByName(lanIf); err != nil {
+		if !interfaceExists(lanIf) {
 			return fmt.Errorf("unknown interface %q", lanIf)
 		}
 	}

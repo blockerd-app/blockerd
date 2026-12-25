@@ -317,7 +317,7 @@ export default function App() {
     >
       <div className="token-modal-content">
         <p className="modal-description">
-          Blocker uses a bearer token for administrative access. Enter your daemon or client token
+          BlockerD uses a bearer token for administrative access. Enter your daemon or client token
           below:
         </p>
         <div className="input-group">
@@ -355,7 +355,7 @@ export default function App() {
         <div className="shell">
           <div className="loading-container">
             <div className="loading-spinner" />
-            <p className="loading-text">Connecting to Blocker server…</p>
+            <p className="loading-text">Connecting to BlockerD server…</p>
           </div>
         </div>
       )
@@ -434,7 +434,7 @@ export default function App() {
 
           {!info && (
             <p className="hint" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>
-              Unable to reach Blocker DNS daemon. Verify the service is running and try again.
+              Unable to reach BlockerD DNS daemon. Verify the service is running and try again.
             </p>
           )}
         </div>
@@ -451,7 +451,7 @@ export default function App() {
               <Shield size={20} className="shield-icon" />
             </div>
           <div>
-            <div className="brand-name">Blocker</div>
+            <div className="brand-name">BlockerD</div>
             <div className="brand-badge">
               {admin
                 ? standalone
@@ -552,7 +552,7 @@ export default function App() {
             <button
               className={`pro-header-pill ${proLicensed ? 'active' : ''}`}
               onClick={() => setShowLicenseModal(true)}
-              title={proLicensed ? 'Manage Blocker Pro License' : 'Upgrade to Blocker Pro or Redeem Key'}
+              title={proLicensed ? 'Manage BlockerD Pro License' : 'Upgrade to BlockerD Pro or Redeem Key'}
             >
               <Crown size={13} />
               <span>{proLicensed ? 'PRO' : 'Upgrade'}</span>

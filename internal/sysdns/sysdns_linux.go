@@ -261,7 +261,7 @@ func (n *nmBackend) primary() (string, error) {
 
 // ---- plain /etc/resolv.conf ----
 
-const resolvPath = "/etc/resolv.conf"
+var resolvPath = "/etc/resolv.conf"
 const resolvMark = "# managed by Blocker"
 
 type resolvConfBackend struct{}

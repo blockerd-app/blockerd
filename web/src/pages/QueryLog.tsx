@@ -615,7 +615,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                       <button
                         type="button"
                         className="qaction-btn explain"
-                        title={license?.licensed ? 'Explain this domain with AI' : 'AI Domain Explainer (Blocker Pro)'}
+                        title={license?.licensed ? 'Explain this domain with AI' : 'AI Domain Explainer (BlockerD Pro)'}
                         aria-label={`Explain ${r.domain} with AI`}
                         onClick={() => setExplainRow({ domain: r.domain, qtype: r.qtype })}
                       >
