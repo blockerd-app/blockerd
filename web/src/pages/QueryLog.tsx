@@ -8,6 +8,7 @@ import Modal from '../components/Modal'
 import DatePicker from '../components/DatePicker'
 import Pagination, { usePageSize } from '../components/Pagination'
 import DomainDebuggerModal from '../components/DomainDebuggerModal'
+import QueryLogInsights from '../components/QueryLogInsights'
 import {
   Search,
   RefreshCw,
@@ -281,6 +282,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
     setFresh([])
     setPage(1)
     qc.invalidateQueries({ queryKey: ['queries'] })
+    qc.invalidateQueries({ queryKey: ['query-breakdown'] })
     qc.invalidateQueries({ queryKey: ['summary'] })
     qc.invalidateQueries({ queryKey: ['timeline'] })
     qc.invalidateQueries({ queryKey: ['top'] })
@@ -404,7 +406,18 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   const capped = data.data?.capped ?? false
 
   return (
-    <section className="panel query-log-panel">
+    <div className="qlog-page">
+      <QueryLogInsights
+        search={search}
+        status={status}
+        clientFilter={clientFilter}
+        clientLabel={selectedClient?.name ?? (clientFilter || undefined)}
+        onToggleStatus={(next) => {
+          setStatus(next)
+          setPage(1)
+        }}
+      />
+      <section className="panel query-log-panel">
       <div className="panel-header">
         <div className="panel-title-group">
           <h2>Query Inspection Log</h2>
@@ -493,11 +506,12 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
           <span>{live ? 'Pause Stream' : 'Resume Stream'}</span>
         </button>
 
-        <button
+      <button
           className="btn btn-ghost"
           onClick={() => {
             setFresh([])
             data.refetch()
+            qc.invalidateQueries({ queryKey: ['query-breakdown'] })
             toast.info('Query log refreshed')
           }}
           title="Refresh queries"
@@ -840,5 +854,6 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
         </div>
       </Modal>
     </section>
+    </div>
   )
 }

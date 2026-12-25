@@ -76,6 +76,14 @@ export type QueryPage = {
   page: number;
   limit: number;
 };
+export type BreakdownSlice = { name: string; count: number };
+export type QueryBreakdown = {
+  total: number;
+  hours: number;
+  outcomes: BreakdownSlice[];
+  qtypes: BreakdownSlice[];
+  upstreams: BreakdownSlice[];
+};
 export type QueryRetention = {
   retain_days: number;
   default_days: number;
@@ -650,6 +658,10 @@ export const api = {
   queries: (p: { page: number; limit?: number; search?: string; blocked?: "" | "1" | "0"; client?: string }) =>
     req<QueryPage>(
       `/api/queries?page=${p.page}&limit=${p.limit ?? 25}${p.search ? `&search=${encodeURIComponent(p.search)}` : ""}${p.blocked ? `&blocked=${p.blocked}` : ""}${p.client ? `&client=${encodeURIComponent(p.client)}` : ""}`,
+    ),
+  queryBreakdown: (p: { hours?: number; search?: string; blocked?: "" | "1" | "0"; client?: string }) =>
+    req<QueryBreakdown>(
+      `/api/queries/breakdown?hours=${p.hours ?? 24}${p.search ? `&search=${encodeURIComponent(p.search)}` : ""}${p.blocked ? `&blocked=${p.blocked}` : ""}${p.client ? `&client=${encodeURIComponent(p.client)}` : ""}`,
     ),
   blocking: (self: boolean) => req<BlockingState>(`/api/blocking${self ? "?self=1" : ""}`),
   setBlocking: (enabled: boolean, seconds = 0, self = false) =>

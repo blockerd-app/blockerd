@@ -177,9 +177,14 @@ export default function App() {
     }
     if (btn) {
       const rect = btn.getBoundingClientRect()
-      const menuW = 256
-      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12))
-      setMenuPos({ top: rect.bottom + 8, left })
+      const menuW = 264
+      const chromeRect = btn.closest('.app-chrome')?.getBoundingClientRect()
+      const minLeft = chromeRect ? chromeRect.left : 12
+      const maxRight = chromeRect ? chromeRect.right : window.innerWidth - 12
+      const idealLeft = group === 'Settings' ? maxRight - menuW : rect.left
+      const left = Math.max(minLeft, Math.min(idealLeft, maxRight - menuW))
+      const top = (chromeRect ? chromeRect.bottom : rect.bottom) + 4
+      setMenuPos({ top, left })
     }
     setOpenMenu(group)
   }
@@ -439,11 +444,12 @@ export default function App() {
 
   return (
     <div className="shell">
-      <header className="app-header">
-        <div className="brand-group">
-          <div className="brand-logo">
-            <Shield size={22} className="shield-icon" />
-          </div>
+      <header className="app-chrome">
+        <div className="app-header">
+          <div className="brand-group">
+            <div className="brand-logo">
+              <Shield size={20} className="shield-icon" />
+            </div>
           <div>
             <div className="brand-name">Blocker</div>
             <div className="brand-badge">
@@ -581,10 +587,10 @@ export default function App() {
             </button>
           )}
         </div>
-      </header>
+        </div>
 
-      {/* Main Tab Navigation */}
-      <nav className="main-nav" role="tablist">
+        {/* Main Tab Navigation */}
+        <nav className="main-nav" role="tablist">
         {tabs.map((t) => {
           const IconComponent = t.icon
           const isActive = t.id === tab
@@ -627,7 +633,8 @@ export default function App() {
             </button>
           )
         })}
-      </nav>
+        </nav>
+      </header>
 
       {openMenu &&
         createPortal(

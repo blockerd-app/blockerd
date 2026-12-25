@@ -28,7 +28,10 @@ import {
   Search,
   Laptop,
   TrendingUp,
+  ChevronUp,
 } from 'lucide-react'
+
+const OVERVIEW_STORAGE_KEY = 'blockerd.dashboard.overviewOpen'
 
 const RANGES: [string, number][] = [
   ['1h', 1],
@@ -53,6 +56,26 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const [domainFilter, setDomainFilter] = useState('')
   const [clientFilter, setClientFilter] = useState('')
   const [chartView, setChartView] = useState<'all' | 'blocked' | 'allowed'>('all')
+  const [overviewOpen, setOverviewOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(OVERVIEW_STORAGE_KEY)
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+
+  const toggleOverview = () => {
+    setOverviewOpen((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(OVERVIEW_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   // Queries
   const s = useQuery({
@@ -206,41 +229,82 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     return Math.max(...tl.data.map((b) => b.total))
   }, [tl.data])
 
+  const rangeLabel =
+    hours === 1
+      ? 'Last 1h'
+      : hours === 6
+        ? 'Last 6h'
+        : hours === 24
+          ? 'Last 24h'
+          : hours === 168
+            ? 'Last 7d'
+            : 'Last 30d'
+
   return (
     <div className="dashboard-container">
-      {/* Top Toolbar */}
-      <div className="dashboard-toolbar">
-        <div className="range-selector" role="group" aria-label="Select time range">
-          {RANGES.map(([name, h]) => (
+      {/* Unified Traffic Overview + KPI Panel */}
+      <section className={`panel overview-panel ${overviewOpen ? '' : 'collapsed'}`}>
+        <div className="qlog-insights-header">
+          <div className="qlog-insights-title-wrap">
+            <div className="qlog-insights-icon">
+              <Activity size={15} />
+            </div>
+            <h3>Traffic Overview</h3>
+            <span className="qlog-insights-meta">
+              {d
+                ? `${fmt(total)} queries · ${blockPercent.toFixed(1)}% blocked · ${rangeLabel}`
+                : rangeLabel}
+            </span>
+            <span className="live-indicator overview-live-pill">
+              <span className="live-dot" />
+              <span>Live Sync</span>
+            </span>
+          </div>
+
+          <div className="qlog-insights-controls">
+            <div className="segmented-control qlog-range-seg" role="group" aria-label="Select time range">
+              {RANGES.map(([name, h]) => (
+                <button
+                  key={h}
+                  type="button"
+                  className={`segment-btn ${hours === h ? 'active' : ''}`}
+                  onClick={() => setHours(h)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+
             <button
-              key={h}
-              className={`range-pill ${hours === h ? 'active' : ''}`}
-              onClick={() => setHours(h)}
+              type="button"
+              className="btn btn-ghost btn-sm qlog-insights-toggle"
+              onClick={refreshAll}
+              title="Refresh dashboard metrics"
+              aria-label="Refresh metrics"
             >
-              {name}
+              <RefreshCw size={13} className={s.isFetching ? 'spin' : ''} />
+              <span>Refresh</span>
             </button>
-          ))}
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm qlog-insights-toggle"
+              onClick={toggleOverview}
+              aria-expanded={overviewOpen}
+            >
+              <ChevronUp size={14} className={`collapse-chevron ${overviewOpen ? '' : 'rotated'}`} />
+              <span>{overviewOpen ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="toolbar-right">
-          <span className="live-indicator">
-            <span className="live-dot" />
-            <span>Live Sync</span>
-          </span>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={refreshAll}
-            title="Refresh dashboard metrics"
-            aria-label="Refresh metrics"
-          >
-            <RefreshCw size={14} className={s.isFetching ? 'spin' : ''} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Stat Cards */}
-      <div className="kpi-grid">
+        {/* Collapsible KPI Stat Cards */}
+        <div
+          className={`panel-collapse-body ${overviewOpen ? '' : 'is-collapsed'}`}
+          aria-hidden={!overviewOpen}
+        >
+          <div className="panel-collapse-inner">
+            <div className="kpi-grid">
         {/* Total Queries */}
         <div className="kpi-card">
           <div className="kpi-header">
@@ -317,20 +381,23 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
         </div>
 
-        {/* Active Blocklist Rules */}
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">Blocklist Rules</span>
-            <div className="kpi-icon kpi-icon-rules">
-              <Layers size={18} />
+            {/* Active Blocklist Rules */}
+            <div className="kpi-card">
+              <div className="kpi-header">
+                <span className="kpi-title">Blocklist Rules</span>
+                <div className="kpi-icon kpi-icon-rules">
+                  <Layers size={18} />
+                </div>
+              </div>
+              <div className="kpi-value">{d ? fmt(blocklistSize) : '–'}</div>
+              <div className="kpi-footer">
+                <span className="kpi-subtext">Active domain definitions</span>
+              </div>
+            </div>
             </div>
           </div>
-          <div className="kpi-value">{d ? fmt(blocklistSize) : '–'}</div>
-          <div className="kpi-footer">
-            <span className="kpi-subtext">Active domain definitions</span>
-          </div>
         </div>
-      </div>
+      </section>
 
       {/* Queries Over Time Chart Panel */}
       <section className="panel chart-panel">

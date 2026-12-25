@@ -124,6 +124,7 @@
 
 body,
 .panel,
+.app-chrome,
 .app-header,
 .main-nav,
 .kpi-card,
@@ -212,44 +213,49 @@ a:not(.btn):focus-visible {
   padding: 20px 24px 36px;
 }
 
-/* App Header */
+/* Unified 2-Tier App Header + Navigation Shell */
+.app-chrome {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: var(--panel-gap);
+  overflow: hidden;
+}
+
+/* App Header (top tier inside .app-chrome) */
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 16px 20px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  margin-bottom: var(--panel-gap);
+  padding: 13px 20px;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
 }
 
 .brand-logo {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-md);
   background: linear-gradient(135deg, var(--allow), var(--accent));
   color: var(--panel);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--allow) 25%, transparent);
 }
 .brand-name {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--ink);
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .brand-badge {
@@ -467,19 +473,16 @@ a:not(.btn):focus-visible {
   background: var(--panel-hover);
 }
 
-/* Tab Navigation — always stays on a single clean row across desktop & embedded widths */
+/* Integrated Tab Navigation (bottom tier inside .app-chrome) */
 .main-nav {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: clamp(2px, 0.35vw, 5px);
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  margin-bottom: var(--panel-gap);
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+  border-top: 1px solid var(--line);
   overflow-x: hidden;
-  box-shadow: var(--shadow-xs);
 }
 
 .nav-tab {
@@ -826,6 +829,7 @@ a:not(.btn):focus-visible {
 .local-dns-page > .panel + .panel,
 .cache-page > .panel + .panel,
 .intel-page > .panel + .panel,
+.qlog-page > .panel + .panel,
 .upstreams-layout > .panel + .panel,
 .sso-stack > .panel + .panel {
   margin-top: 0;
@@ -2925,8 +2929,7 @@ input.small {
   padding: 0 2px 32px;
 }
 
-:root[data-embed-theme] .app-header,
-:root[data-embed-theme] .main-nav,
+:root[data-embed-theme] .app-chrome,
 :root[data-embed-theme] .panel,
 :root[data-embed-theme] .kpi-card {
   backdrop-filter: blur(12px);
@@ -8314,4 +8317,348 @@ input.small {
 
 .cf-muted {
   color: var(--muted);
+}
+
+/* ── Query Log Insights (2D Donut Breakdown Panel) ───────────────────────── */
+.qlog-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+}
+
+.qlog-insights-panel,
+.overview-panel {
+  padding: 16px 20px;
+  transition: padding 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qlog-insights-panel.collapsed,
+.overview-panel.collapsed {
+  padding: 12px 20px;
+}
+
+.overview-panel .kpi-card {
+  background: var(--panel-2);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.overview-panel .kpi-card:hover {
+  transform: none;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-xs);
+}
+
+.overview-live-pill {
+  font-size: 11.5px;
+  padding: 2px 8px;
+}
+
+.collapse-chevron {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collapse-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.panel-collapse-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 14px;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    margin-top 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel-collapse-body.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+}
+
+.panel-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.qlog-range-fade {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.qlog-range-fade.is-hidden {
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+}
+
+.qlog-insights-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qlog-insights-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.qlog-insights-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.qlog-insights-title-wrap h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.qlog-insights-meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qlog-insights-chip {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qlog-insights-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qlog-range-seg .segment-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.qlog-insights-toggle {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.qlog-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.qlog-donut-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qlog-donut-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.qlog-donut-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 124px;
+}
+
+.qlog-donut-ring {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  flex-shrink: 0;
+}
+
+.qlog-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 18px;
+}
+
+.qlog-donut-center-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.qlog-donut-center-lbl {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 2px;
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qlog-donut-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qlog-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-dim);
+  width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  min-width: 0;
+}
+
+.qlog-legend-row.clickable {
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.qlog-legend-row.clickable:hover {
+  background: var(--glass-hover);
+  color: var(--text);
+}
+
+.qlog-legend-row.clickable.active {
+  background: var(--glass-hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.qlog-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.qlog-legend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qlog-legend-pct {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.qlog-donut-empty {
+  flex: 1;
+  min-height: 124px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 12px;
+}
+
+.qlog-donut-tooltip {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  color: var(--text);
+  backdrop-filter: blur(12px);
+}
+
+.qlog-donut-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.qlog-donut-tip-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.qlog-donut-tip-val {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.qlog-donut-tip-val strong {
+  color: var(--text);
+}
+
+@media (max-width: 1080px) {
+  .qlog-insights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .qlog-insights-grid {
+    grid-template-columns: 1fr;
+  }
 }

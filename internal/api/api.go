@@ -87,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/import/migrate", s.admin(s.importMigrate))
 	mux.HandleFunc("GET /api/timeline", s.viewer(s.timeline))
 	mux.HandleFunc("GET /api/queries", s.queries)
+	mux.HandleFunc("GET /api/queries/breakdown", s.queryBreakdown)
 	mux.HandleFunc("DELETE /api/queries", s.admin(s.deleteQueries))
 	mux.HandleFunc("GET /api/queries/retention", s.viewer(s.getQueryRetention))
 	mux.HandleFunc("PUT /api/queries/retention", s.admin(s.setQueryRetention))
@@ -407,6 +408,59 @@ func (s *Server) queries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"rows": rows, "total": total, "capped": capped, "page": page, "limit": limit})
+}
+
+// GET /api/queries/breakdown?hours=24&search=text&blocked=1|0&client=id-or-ip
+// Returns aggregated outcome, qtype, and upstream distributions for the Query Log charts.
+func (s *Server) queryBreakdown(w http.ResponseWriter, r *http.Request) {
+	hours := intParam(r, "hours", 24)
+	if r.URL.Query().Get("hours") == "0" {
+		hours = 0
+	}
+	if hours > 24*90 {
+		hours = 24 * 90
+	}
+	var sinceMs int64
+	if hours > 0 {
+		sinceMs = time.Now().Add(-time.Duration(hours) * time.Hour).UnixMilli()
+	}
+
+	f := store.QueryFilter{Search: strings.TrimSpace(r.URL.Query().Get("search"))}
+	switch r.URL.Query().Get("blocked") {
+	case "1":
+		t := true
+		f.Blocked = &t
+	case "0":
+		t := false
+		f.Blocked = &t
+	}
+	if id := who(r); !id.portalRead() {
+		ips, err := s.Store.ClientIPList(id.client)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		f.Restrict, f.IPs = true, ips
+	} else if clientParam := strings.TrimSpace(r.URL.Query().Get("client")); clientParam != "" {
+		ips, err := s.Store.ResolveClientFilterIPs(clientParam)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		f.Restrict, f.IPs = true, ips
+	}
+	bd, err := s.Store.Breakdown(f, sinceMs)
+	if err != nil {
+		fail(w, 500, err)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"total":     bd.Total,
+		"hours":     hours,
+		"outcomes":  bd.Outcomes,
+		"qtypes":    bd.QTypes,
+		"upstreams": bd.Upstreams,
+	})
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
