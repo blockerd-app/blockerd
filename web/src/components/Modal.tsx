@@ -5,18 +5,24 @@ interface ModalProps {
   isOpen: boolean
   onClose: () => void
   title: string
+  subtitle?: string
   children: React.ReactNode
   maxWidth?: string
   maxHeight?: string
+  bodyClassName?: string
+  headerActions?: React.ReactNode
 }
 
 export default function Modal({
   isOpen,
   onClose,
   title,
+  subtitle,
   children,
   maxWidth = '440px',
   maxHeight = '75vh',
+  bodyClassName = '',
+  headerActions,
 }: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -45,12 +51,18 @@ export default function Modal({
         aria-labelledby="modal-title"
       >
         <div className="modal-header">
-          <h2 id="modal-title" className="modal-title">{title}</h2>
-          <button className="modal-close-btn" onClick={onClose} aria-label="Close modal">
-            <X size={18} />
-          </button>
+          <div className="modal-title-group">
+            <h2 id="modal-title" className="modal-title" title={title}>{title}</h2>
+            {subtitle && <div className="modal-subtitle" title={subtitle}>{subtitle}</div>}
+          </div>
+          <div className="modal-header-right">
+            {headerActions && <div className="modal-header-actions">{headerActions}</div>}
+            <button className="modal-close-btn" onClick={onClose} aria-label="Close modal">
+              <X size={17} />
+            </button>
+          </div>
         </div>
-        <div className="modal-body">
+        <div className={`modal-body ${bodyClassName}`.trim()}>
           {children}
         </div>
       </div>

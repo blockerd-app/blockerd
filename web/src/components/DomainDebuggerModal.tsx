@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import Modal from './Modal'
 import DomainDebuggerView from './DomainDebuggerView'
@@ -33,6 +33,7 @@ export default function DomainDebuggerModal({
   const debugQ = useQuery({
     queryKey: ['debug-domain-modal', target?.domain, target?.client, qtype, resolve],
     enabled: !!target?.domain,
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api.debugDomain({
         domain: target!.domain,
@@ -42,51 +43,53 @@ export default function DomainDebuggerModal({
       }),
   })
 
+  const clientDisplay = debugQ.data?.client_name || target?.client || ''
+  const subtitle = clientDisplay ? `Trace for ${clientDisplay}` : 'Global policy trace'
+
+  const headerActions = (
+    <>
+      <label className="dbg-header-record">
+        <span>Record</span>
+        <select
+          className="select-input dbg-qtype-select"
+          aria-label="DNS record type"
+          value={qtype}
+          onChange={(e) => setQtype(e.target.value)}
+        >
+          {QTYPES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="btn btn-sm btn-secondary dbg-retest-btn-labeled"
+        disabled={debugQ.isFetching}
+        onClick={() => debugQ.refetch()}
+        title="Re-test domain trace"
+      >
+        <RefreshCw size={12} className={debugQ.isFetching ? 'spin' : ''} />
+        <span>Re-test</span>
+      </button>
+    </>
+  )
+
   return (
     <Modal
       isOpen={!!target}
       onClose={onClose}
-      title={target ? `Domain Trace — ${target.domain}` : 'Domain Debugger'}
-      maxWidth="760px"
-      maxHeight="75vh"
+      title={target?.domain || 'Domain Trace'}
+      subtitle={subtitle}
+      maxWidth="660px"
+      maxHeight="80vh"
+      bodyClassName="modal-body-dbg-v2"
+      headerActions={headerActions}
     >
-      <div className="dbg-modal-body">
-        <div className="dbg-modal-bar">
-          <div className="dbg-modal-controls">
-            <select
-              className="select-input dbg-qtype-select"
-              aria-label="DNS record type"
-              value={qtype}
-              onChange={(e) => setQtype(e.target.value)}
-            >
-              {QTYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-            <label className="checkbox-chip">
-              <input
-                type="checkbox"
-                checked={resolve}
-                onChange={(e) => setResolve(e.target.checked)}
-              />
-              <span>Include live upstream DNS probe</span>
-            </label>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            disabled={debugQ.isFetching}
-            onClick={() => debugQ.refetch()}
-          >
-            <RefreshCw size={13} className={debugQ.isFetching ? 'spin' : ''} />
-            <span>Re-test</span>
-          </button>
-        </div>
-
-        {debugQ.isLoading && (
-          <div className="loading-container" style={{ minHeight: 160 }}>
+      <div className="dbg-modal-v2-body">
+        {debugQ.isLoading && !debugQ.data && (
+          <div className="loading-container" style={{ minHeight: 200 }}>
             <div className="loading-spinner" />
             <p className="loading-text">Tracing domain evaluation pipeline…</p>
           </div>
@@ -101,6 +104,10 @@ export default function DomainDebuggerModal({
             result={debugQ.data}
             readOnly={readOnly}
             admin={admin}
+            compact
+            probeEnabled={resolve}
+            probeLoading={debugQ.isFetching && resolve}
+            onRunProbe={() => setResolve(true)}
             onRefresh={() => debugQ.refetch()}
           />
         )}

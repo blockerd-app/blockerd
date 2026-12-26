@@ -9,6 +9,7 @@ import DatePicker from '../components/DatePicker'
 import Pagination, { usePageSize } from '../components/Pagination'
 import DomainDebuggerModal from '../components/DomainDebuggerModal'
 import QueryLogInsights from '../components/QueryLogInsights'
+import { copyToClipboard } from '../utils/clipboard'
 import {
   Search,
   RefreshCw,
@@ -26,6 +27,8 @@ import {
   Clock,
   Calendar,
   SearchCode,
+  Copy,
+  Check,
 } from 'lucide-react'
 
 const MAX_LIVE_BUFFER = 100
@@ -199,6 +202,18 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   const [pruneNow, setPruneNow] = useState(true)
   const [beforeDate, setBeforeDate] = useState('')
   const [confirmAll, setConfirmAll] = useState(false)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+
+  const copyDomain = async (rowKey: string, domain: string) => {
+    const ok = await copyToClipboard(domain)
+    if (ok) {
+      setCopiedKey(rowKey)
+      setTimeout(() => setCopiedKey((cur) => (cur === rowKey ? null : cur)), 1600)
+      toast.success(`Copied ${domain} to clipboard`)
+    } else {
+      toast.error(`Could not copy ${domain}`)
+    }
+  }
 
   // Search on the server, after a short pause in typing.
   useEffect(() => {
@@ -548,8 +563,11 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={`${r.time}-${r.domain}-${i}`} className={r.blocked ? 'row-blocked' : ''}>
+            {rows.map((r, i) => {
+              const rowKey = `${r.time}-${r.domain}-${i}`
+              const isCopied = copiedKey === rowKey
+              return (
+              <tr key={rowKey} className={r.blocked ? 'row-blocked' : ''}>
                 <td className="cell-time">{new Date(r.time).toLocaleTimeString()}</td>
                 <td className="cell-client">
                   {portalClients ? (
@@ -586,7 +604,18 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                   )}
                 </td>
                 <td className="domain cell-domain">
-                  <code>{r.domain}</code>
+                  <div className="qlog-domain-wrap">
+                    <code>{r.domain}</code>
+                    <button
+                      type="button"
+                      className={`qlog-domain-copy ${isCopied ? 'copied' : ''}`}
+                      title={isCopied ? 'Copied!' : `Copy ${r.domain}`}
+                      aria-label={`Copy ${r.domain}`}
+                      onClick={() => copyDomain(rowKey, r.domain)}
+                    >
+                      {isCopied ? <Check size={13} /> : <Copy size={13} />}
+                    </button>
+                  </div>
                 </td>
                 <td>
                   <span className="qtype-badge">{r.qtype}</span>
@@ -664,7 +693,8 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                   </div>
                 </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>
