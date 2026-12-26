@@ -18,6 +18,7 @@ import Alerts from './pages/Alerts'
 import CachePanel from './pages/CachePanel'
 import MyRules from './pages/MyRules'
 import Modal from './components/Modal'
+import ThemePalettePicker from './components/ThemePalettePicker'
 import Transfer from './pages/Transfer'
 import { proExt } from '@pro-ext'
 import { useToast } from './components/Toast'
@@ -558,6 +559,8 @@ export default function App() {
               <span>{proLicensed ? 'PRO' : 'Upgrade'}</span>
             </button>
           )}
+          {/* Color Palette Picker */}
+          <ThemePalettePicker theme={theme} />
           {/* Theme Toggle Button */}
           <button
             className="btn-icon-header"

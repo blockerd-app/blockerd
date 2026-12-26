@@ -14,19 +14,19 @@ const RANGES: [string, number][] = [
 ]
 
 const OUTCOME_COLORS: Record<string, string> = {
-  Cached: '#8fa8c8',
-  Forwarded: '#9bb89e',
-  Blocked: '#c9888e',
-  'Local DNS': '#c7a97a',
+  Cached: 'var(--accent)',
+  Forwarded: 'var(--allow)',
+  Blocked: 'var(--block)',
+  'Local DNS': 'var(--warning)',
 }
 
 const PALETTE = [
-  '#8fa8c8', // muted periwinkle
-  '#9bb89e', // muted sage
-  '#b49ac9', // muted lavender
-  '#c7a97a', // warm sand
-  '#7fb5b0', // soft teal
-  '#7a8296', // slate
+  'var(--accent)',
+  'var(--allow)',
+  '#b49ac9',
+  'var(--warning)',
+  '#7fb5b0',
+  'var(--muted)',
 ]
 
 function fmtCompact(n: number): string {

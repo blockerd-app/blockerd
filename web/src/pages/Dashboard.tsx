@@ -240,6 +240,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ? 'Last 7d'
             : 'Last 30d'
 
+  // Dynamic Y-axis width so small numbers (0-99) sit flush left while 1.25k+ never clip
+  const yAxisWidth = timelineMax >= 1_000 ? 44 : timelineMax >= 100 ? 32 : 24
+
   return (
     <div className="dashboard-container">
       {/* Unified Traffic Overview + KPI Panel */}
@@ -445,7 +448,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
         <div className="chart-wrapper">
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 2, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="gradientAllow" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="var(--allow)" stopOpacity={0.4} />
@@ -464,6 +467,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 fontSize={12}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--line)' }}
+                minTickGap={28}
+                padding={{ left: 0, right: 0 }}
               />
               <YAxis
                 stroke="var(--muted)"
@@ -471,7 +476,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 tickLine={false}
                 axisLine={false}
                 allowDecimals={false}
-                width={46}
+                width={yAxisWidth}
+                tickMargin={6}
                 tickFormatter={(v: number) => {
                   if (v >= 1_000_000) return `${Number((v / 1_000_000).toFixed(2))}M`
                   if (v >= 1_000) return `${Number((v / 1_000).toFixed(2))}k`
