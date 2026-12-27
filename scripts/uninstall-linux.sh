@@ -72,10 +72,10 @@ rm -f /usr/local/bin/blockerd /usr/local/bin/blocker-client \
       /var/log/blockerd.log
 
 if [ "$PURGE" -eq 1 ]; then
-    rm -rf /var/lib/blocker
-    echo "Deleted /var/lib/blocker."
+    rm -rf /var/lib/blockerd
+    echo "Deleted /var/lib/blockerd."
 else
-    echo "Data kept in /var/lib/blocker (re-run with --purge to delete)."
+    echo "Data kept in /var/lib/blockerd (re-run with --purge to delete)."
 fi
 
 echo "Linux uninstall complete."

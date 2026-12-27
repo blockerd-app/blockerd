@@ -7,7 +7,7 @@ if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$@"; fi
 PURGE=0
 [ "${1:-}" = "--purge" ] && PURGE=1 # also delete data, config and logs
 
-echo "=== BLOCKER UNINSTALLER ==="
+echo "=== BLOCKERD UNINSTALLER ==="
 
 # Run a command with a hard time limit (macOS has no `timeout`)
 run_t() {
@@ -29,10 +29,9 @@ run_t() {
 
 # 1. Quit the app
 pkill -x BlockerD 2>/dev/null || true
-pkill -x Blocker 2>/dev/null || true
 
 # 2. Stop the daemons. SIGTERM lets blockerd restore DNS and pf itself.
-for label in app.blockerd.service app.blockerd.pf com.local.dnsfilter.service com.local.dnsfilter.pf local.blocker-service local.blocker-pf; do
+for label in app.blockerd.service app.blockerd.pf; do
     run_t 8 launchctl bootout "system/$label" >/dev/null 2>&1 || true
 done
 sleep 1
@@ -69,22 +68,19 @@ if grep -qE 'app\.blockerd|com\.local\.dnsfilter' /etc/pf.conf 2>/dev/null; then
 fi
 rm -f /etc/pf.anchors/app.blockerd /etc/pf-blockerd-anchor.conf /etc/pf.conf.blockerd.bak /etc/pf.anchors/com.local.dnsfilter /etc/pf-dnsfilter-anchor.conf /etc/pf.conf.dnsfilter.bak
 pfctl -f /etc/pf.conf >/dev/null 2>&1 || true # reload only; don't change enabled state
-# 5. Remove the app, legacy files and shared data
-rm -rf /Applications/BlockerD.app /Applications/Blocker.app
+# 5. Remove the app, launchd plists, and shared templates
+rm -rf /Applications/BlockerD.app
 rm -f /Library/LaunchDaemons/app.blockerd.service.plist \
-    /Library/LaunchDaemons/app.blockerd.pf.plist \
-    /Library/LaunchDaemons/com.local.dnsfilter.service.plist \
-    /Library/LaunchDaemons/com.local.dnsfilter.pf.plist
-rm -f /usr/local/bin/blocker
-rm -rf /usr/local/share/blocker /usr/local/share/blockerd
+    /Library/LaunchDaemons/app.blockerd.pf.plist
+rm -rf /usr/local/share/blockerd
 
 if [ "$PURGE" -eq 1 ]; then
-    rm -rf "/Library/Application Support/BlockerD" "/Library/Application Support/Blocker"
-    rm -f /var/log/blockerd.err /var/log/blockerd.log /var/log/blockerd-pf.* /var/log/dnsfilter-service.* /var/log/dnsfilter-pf.* /var/log/blocker-postinstall.log
+    rm -rf "/Library/Application Support/BlockerD"
+    rm -f /var/log/blockerd.err /var/log/blockerd.log /var/log/blockerd-pf.*
 fi
 
 # 6. Forget the package receipt so a reinstall behaves like a fresh install
-for id in $(pkgutil --pkgs 2>/dev/null | grep -iE 'blockerd|blocker|dnsfilter'); do
+for id in $(pkgutil --pkgs 2>/dev/null | grep -iE 'blockerd'); do
     pkgutil --forget "$id" >/dev/null 2>&1 || true
 done
 

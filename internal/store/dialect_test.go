@@ -80,11 +80,11 @@ func TestPolicyRevSQLite(t *testing.T) {
 // multi-row batching, Page, Summary, Timeline, Top, ClientStats, Rules,
 // Categories, Threats, SSO sessions, PolicyRev, PruneBefore, ClearQueries, and
 // SQLite -> PostgreSQL migration) against a real PostgreSQL instance when
-// BLOCKER_TEST_PG_URL is set.
+// BLOCKERD_TEST_PG_URL is set.
 func TestPostgresEndToEnd(t *testing.T) {
-	dsn := strings.TrimSpace(os.Getenv("BLOCKER_TEST_PG_URL"))
+	dsn := strings.TrimSpace(os.Getenv("BLOCKERD_TEST_PG_URL"))
 	if dsn == "" {
-		t.Skip("set BLOCKER_TEST_PG_URL=postgres://... to run live PostgreSQL integration tests")
+		t.Skip("set BLOCKERD_TEST_PG_URL=postgres://... to run live PostgreSQL integration tests")
 	}
 
 	st, err := OpenWithConfig(Config{DBURL: dsn, MaxConns: 10, NodeID: "test-node-1"})

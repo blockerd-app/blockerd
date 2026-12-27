@@ -9,7 +9,7 @@ const proEntry = path.resolve(rootDir, "src/pro/index.ts");
 const proStub = path.resolve(rootDir, "src/pro-stub.ts");
 
 // Dev: `make run` (backend on :8553) and `make dev-web`. Point the proxy elsewhere with
-// BLOCKER_API=http://127.0.0.1:8082 make dev-web
+// BLOCKERD_API=http://127.0.0.1:8082 make dev-web
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", ""); // also picks up variables from the shell
   const hasPro = fs.existsSync(proEntry);
@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api": {
-          target: env.BLOCKER_API || "http://localhost:8553",
+          target: env.BLOCKERD_API || "http://localhost:8553",
           changeOrigin: true,
           secure: false,
         },

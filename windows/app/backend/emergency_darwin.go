@@ -36,23 +36,21 @@ done
 /usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true
 /usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true
 
-/bin/rm -f /Library/LaunchDaemons/com.local.dnsfilter.plist \
-           /Library/LaunchDaemons/com.local.dnsfilter.service.plist \
-           /Library/LaunchDaemons/com.local.dnsfilter.pf.plist \
-           /usr/local/bin/blocker
+/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist \
+           /Library/LaunchDaemons/app.blockerd.pf.plist
 `)
 	if uninstallAll {
-		b.WriteString(`/bin/rm -f /usr/local/libexec/blockerd /var/log/dnsfilter-service.* /var/log/dnsfilter-pf.* /var/log/blocker-postinstall.log /var/log/blockerd.log
-/bin/rm -rf /usr/local/share/blocker
+		b.WriteString(`/bin/rm -f /usr/local/libexec/blockerd /var/log/blockerd.log /var/log/blockerd.err /var/log/blockerd-pf.*
+/bin/rm -rf /usr/local/share/blockerd
 `)
 		if purgeData {
-			b.WriteString(`/bin/rm -rf "/Library/Application Support/Blocker"
+			b.WriteString(`/bin/rm -rf "/Library/Application Support/BlockerD"
 `)
 		}
-		b.WriteString(`for id in $(/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -iE 'blocker|dnsfilter' || true); do
+		b.WriteString(`for id in $(/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -iE 'blockerd' || true); do
   /usr/sbin/pkgutil --forget "$id" >/dev/null 2>&1 || true
 done
-/usr/bin/nohup /bin/sh -c 'sleep 1.5; /bin/rm -rf /Applications/Blocker.app' </dev/null >/dev/null 2>&1 &
+/usr/bin/nohup /bin/sh -c 'sleep 1.5; /bin/rm -rf /Applications/BlockerD.app' </dev/null >/dev/null 2>&1 &
 `)
 	}
 	return b.String()

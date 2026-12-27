@@ -118,18 +118,18 @@ blockerd \
   -mode server \
   -dns :53 \
   -http 0.0.0.0:8553 \
-  -data /var/lib/blocker \
+  -data /var/lib/blockerd \
   -db-url "postgres://blockerd:PASSWORD@10.0.0.10:5432/blockerd?sslmode=disable"
 ```
 
-To migrate an existing SQLite database into PostgreSQL on first boot, pass `-migrate-from /var/lib/blocker/blocker.db` (add `-migrate-queries` to include historical query logs).
+To migrate an existing SQLite database into PostgreSQL on first boot, pass `-migrate-from /var/lib/blockerd/blocker.db` (add `-migrate-queries` to include historical query logs).
 
 ---
 
 ## DNS-over-HTTPS (DoH)
 
 ### Encrypted Upstreams
-Configure `-upstream` (or `BLOCKER_UPSTREAM`) with DoH URLs alongside plain UDP/TCP resolvers:
+Configure `-upstream` (or `BLOCKERD_UPSTREAM`) with DoH URLs alongside plain UDP/TCP resolvers:
 
 ```bash
 blockerd -upstream "https://1.1.1.1/dns-query,https://dns.quad9.net/dns-query,1.1.1.1:53"
@@ -162,7 +162,7 @@ make bench-live TARGET=127.0.0.1:5300 MODE=mixed
 
 ## Trust & Security Model
 
-- **Admin Token:** Generated automatically at `<data>/api-token` (mode `0600`) whenever `-http` listens beyond loopback (or set via `-token` / `BLOCKER_TOKEN`).
+- **Admin Token:** Generated automatically at `<data>/api-token` (mode `0600`) whenever `-http` listens beyond loopback (or set via `-token` / `BLOCKERD_TOKEN`).
 - **Client Enrollment (`-enroll`):** Supports `auto` (trust-on-first-use per-device token), `approve` (admin approval queue), or `off` (admin-issued tokens only). Client tokens are SHA-256 hashed at rest and scoped strictly to that device's rules and queries.
 - See [SECURITY.md](SECURITY.md) for vulnerability reporting.
 

@@ -43,9 +43,9 @@ try {
     $buildArgs = @('build', '-trimpath')
     if ($Edition -eq 'pro') {
         $buildArgs += @('-tags', 'pro')
-        if ($env:BLOCKER_LICENSE_PUBKEY) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=$($env:BLOCKER_LICENSE_PUBKEY)" }
-        if ($env:BLOCKER_LICENSE_SERVER) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=$($env:BLOCKER_LICENSE_SERVER)" }
-        if ($env:BLOCKER_PURCHASE_URL) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=$($env:BLOCKER_PURCHASE_URL)" }
+        if ($env:BLOCKERD_LICENSE_PUBKEY) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=$($env:BLOCKERD_LICENSE_PUBKEY)" }
+        if ($env:BLOCKERD_LICENSE_SERVER) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=$($env:BLOCKERD_LICENSE_SERVER)" }
+        if ($env:BLOCKERD_PURCHASE_URL) { $ldflags += " -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=$($env:BLOCKERD_PURCHASE_URL)" }
     }
     $buildArgs += @('-ldflags', $ldflags, '-o', (Join-Path $StageDir 'blockerd.exe'), './cmd/blockerd')
     & go @buildArgs

@@ -109,23 +109,11 @@ struct ServerClient {
 
 /// The optional root helper (blockerd -relay): only needed to set this Mac's DNS.
 enum HelperClient {
-    static let dirs = [
-        "/Library/Application Support/BlockerD",
-        "/Library/Application Support/Blocker",
-    ] // where the helper keeps relay.info and relay.token
-
-    static var dir: String {
-        dirs.first { FileManager.default.fileExists(atPath: $0 + "/relay.info") } ?? dirs[0]
-    }
+    static let dir = "/Library/Application Support/BlockerD" // where the helper keeps relay.info and relay.token
 
     private static func existingFile(_ name: String) -> String? {
-        for dir in dirs {
-            let path = dir + "/" + name
-            if FileManager.default.fileExists(atPath: path) {
-                return path
-            }
-        }
-        return nil
+        let path = dir + "/" + name
+        return FileManager.default.fileExists(atPath: path) ? path : nil
     }
 
     /// The helper announces where its control API listens (relay.info); the app assumes nothing.

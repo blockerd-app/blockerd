@@ -93,31 +93,19 @@ extension AppModel {
         set -euo pipefail
 
         DATA_DIR="/Library/Application Support/BlockerD"
-        LEGACY_DATA_DIR="/Library/Application Support/Blocker"
         CONFIG="$DATA_DIR/config.json"
         PLIST="/Library/LaunchDaemons/app.blockerd.service.plist"
 
-        # 1. Stop any older/conflicting launchd jobs and wait briefly for ports to release
-        for label in app.blockerd.service app.blockerd.pf com.local.dnsfilter.service com.local.dnsfilter.pf local.blocker-service local.blocker-pf; do
+        # 1. Stop any running launchd job and wait briefly for ports to release
+        for label in app.blockerd.service app.blockerd.pf; do
             /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
         done
         /usr/bin/pkill -x blockerd-daemon >/dev/null 2>&1 || true
         /usr/bin/pkill -x blockerd >/dev/null 2>&1 || true
         /bin/sleep 0.5
-        /bin/rm -f /Library/LaunchDaemons/app.blockerd.pf.plist /Library/LaunchDaemons/com.local.dnsfilter.service.plist /Library/LaunchDaemons/com.local.dnsfilter.pf.plist
+        /bin/rm -f /Library/LaunchDaemons/app.blockerd.pf.plist
 
-        # 2. Migrate legacy /Library/Application Support/Blocker -> BlockerD if present.
-        # Handle both clean rename and partial upgrade where BlockerD exists without blocker.db.
-        if [ -d "$LEGACY_DATA_DIR" ]; then
-            if [ ! -d "$DATA_DIR" ]; then
-                /bin/mv "$LEGACY_DATA_DIR" "$DATA_DIR"
-            elif [ ! -f "$DATA_DIR/blocker.db" ] && [ -f "$LEGACY_DATA_DIR/blocker.db" ]; then
-                /bin/cp -pR "$LEGACY_DATA_DIR"/. "$DATA_DIR"/
-                /bin/mv "$LEGACY_DATA_DIR" "${LEGACY_DATA_DIR}.migrated" 2>/dev/null || true
-            fi
-        fi
-
-        # 3. Ensure data dir and default standalone config exist (preserve existing user config)
+        # 2. Ensure data dir and default standalone config exist (preserve existing user config)
         /bin/mkdir -p "$DATA_DIR"
         /usr/sbin/chown root:wheel "$DATA_DIR"
         /bin/chmod 755 "$DATA_DIR"
@@ -137,13 +125,11 @@ extension AppModel {
           "list-refresh": "24h"
         }
         CFG_EOF
-        else
-            /usr/bin/sed -i '' 's|/Library/Application Support/Blocker"|/Library/Application Support/BlockerD"|g' "$CONFIG" 2>/dev/null || true
         fi
         /usr/sbin/chown root:wheel "$CONFIG"
         /bin/chmod 600 "$CONFIG"
 
-        # 4. Write root LaunchDaemon pointing directly at the bundled blockerd binary
+        # 3. Write root LaunchDaemon pointing directly at the bundled blockerd binary
         /bin/cat >"$PLIST" <<'PLIST_EOF'
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -297,27 +283,27 @@ extension AppModel {
             "/usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true",
             "/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true",
             "",
-            "# 4. Remove root LaunchDaemon plists and legacy binary",
-            "/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist /Library/LaunchDaemons/app.blockerd.pf.plist /Library/LaunchDaemons/com.local.dnsfilter.service.plist /Library/LaunchDaemons/com.local.dnsfilter.pf.plist /usr/local/bin/blocker",
+            "# 4. Remove root LaunchDaemon plists",
+            "/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist /Library/LaunchDaemons/app.blockerd.pf.plist",
         ]
 
         if uninstallApp {
             lines.append(contentsOf: [
                 "",
                 "# 5. Remove installed templates, logs, and installer package receipts",
-                "/bin/rm -rf /usr/local/share/blocker /usr/local/share/blockerd",
-                "/bin/rm -f /var/log/blockerd.err /var/log/blockerd.log /var/log/blockerd-pf.* /var/log/dnsfilter-service.* /var/log/dnsfilter-pf.* /var/log/blocker-postinstall.log",
+                "/bin/rm -rf /usr/local/share/blockerd",
+                "/bin/rm -f /var/log/blockerd.err /var/log/blockerd.log /var/log/blockerd-pf.*",
             ])
             if purgeData {
-                lines.append("/bin/rm -rf \"/Library/Application Support/BlockerD\" \"/Library/Application Support/Blocker\"")
+                lines.append("/bin/rm -rf \"/Library/Application Support/BlockerD\"")
             }
             lines.append(contentsOf: [
-                "for id in $(/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -iE 'blockerd|blocker|dnsfilter' || true); do",
+                "for id in $(/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -iE 'blockerd' || true); do",
                 "    /usr/sbin/pkgutil --forget \"$id\" >/dev/null 2>&1 || true",
                 "done",
                 "",
                 "# 6. Remove /Applications/BlockerD.app shortly after the app exits (fds closed so osascript returns immediately)",
-                "/usr/bin/nohup /bin/sh -c 'sleep 1.5; /bin/rm -rf /Applications/BlockerD.app /Applications/Blocker.app' </dev/null >/dev/null 2>&1 &",
+                "/usr/bin/nohup /bin/sh -c 'sleep 1.5; /bin/rm -rf /Applications/BlockerD.app' </dev/null >/dev/null 2>&1 &",
             ])
         }
 

@@ -23,7 +23,7 @@ func TestMacLaunchdPlist(t *testing.T) {
 
 func TestShQuote(t *testing.T) {
 	cases := map[string]string{
-		"/Library/Application Support/Blocker": `'/Library/Application Support/Blocker'`,
+		"/Library/Application Support/BlockerD": `'/Library/Application Support/BlockerD'`,
 		"it's":                                 `'it'\''s'`,
 	}
 	for in, want := range cases {

@@ -8,7 +8,7 @@
 #
 # Usage:
 #   VERSION=1.0.0 make package-mac-release
-#   BLOCKER_LICENSE_SERVER=https://license.blockerd.app BLOCKER_LICENSE_PUBKEY=<hex> VERSION=1.0.0 make package-mac-release
+#   BLOCKERD_LICENSE_SERVER=https://license.blockerd.app BLOCKERD_LICENSE_PUBKEY=<hex> VERSION=1.0.0 make package-mac-release
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,9 +51,9 @@ echo "==> [1/6] Building embedded Web UI"
 echo "==> [2/6] Building universal blockerd (${EDITION}, darwin arm64 + amd64)"
 LDFLAGS="-s -w -X github.com/blockerd-app/blockerd/internal/api.Version=${VERSION}"
 if [ "$EDITION" = "pro" ]; then
-    [ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKER_LICENSE_PUBKEY}"
-    [ -n "${BLOCKER_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKER_LICENSE_SERVER}"
-    [ -n "${BLOCKER_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKER_PURCHASE_URL}"
+    [ -n "${BLOCKERD_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKERD_LICENSE_PUBKEY}"
+    [ -n "${BLOCKERD_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKERD_LICENSE_SERVER}"
+    [ -n "${BLOCKERD_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKERD_PURCHASE_URL}"
 fi
 
 for arch in arm64 amd64; do
@@ -181,18 +181,13 @@ cask "blockerd" do
         must_succeed: false
   end
 
-  uninstall quit:      ["app.blockerd", "com.local.dnsfilter"],
-            launchctl: ["app.blockerd.service", "com.local.dnsfilter.service"],
-            delete:    [
-              "/Library/LaunchDaemons/app.blockerd.service.plist",
-              "/Library/LaunchDaemons/com.local.dnsfilter.service.plist",
-            ]
+  uninstall quit:      "app.blockerd",
+            launchctl: "app.blockerd.service",
+            delete:    "/Library/LaunchDaemons/app.blockerd.service.plist"
 
   zap trash: [
     "~/Library/Preferences/app.blockerd.*",
-    "~/Library/Preferences/com.local.dnsfilter.*",
     "~/Library/Application Support/BlockerD",
-    "~/Library/Application Support/Blocker",
   ]
 
   caveats <<~EOS

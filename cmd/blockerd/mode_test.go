@@ -40,3 +40,18 @@ func TestResolveMode(t *testing.T) {
 		})
 	}
 }
+
+func TestLookupEnv(t *testing.T) {
+	t.Run("reads BLOCKERD_ variable", func(t *testing.T) {
+		t.Setenv("BLOCKERD_ALLOWED_HOSTS", "dns.example.com")
+		if got := env("BLOCKERD_ALLOWED_HOSTS", ""); got != "dns.example.com" {
+			t.Fatalf("got %q, want dns.example.com", got)
+		}
+	})
+	t.Run("default when unset", func(t *testing.T) {
+		t.Setenv("BLOCKERD_PQ_TLS", "")
+		if got := env("BLOCKERD_PQ_TLS", "hybrid"); got != "hybrid" {
+			t.Fatalf("got %q, want hybrid", got)
+		}
+	})
+}

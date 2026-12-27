@@ -25,9 +25,9 @@ func NewHelperClient() HelperClient {
 
 func defaultDataDir() string {
 	if runtime.GOOS == "windows" {
-		return filepath.Join(os.Getenv("ProgramData"), "Blocker")
+		return filepath.Join(os.Getenv("ProgramData"), "BlockerD")
 	}
-	return "/var/lib/blocker"
+	return "/var/lib/blockerd"
 }
 
 func (h HelperClient) base() (string, bool) {

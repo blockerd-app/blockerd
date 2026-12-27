@@ -55,10 +55,10 @@ export default function Settings({ state }: { state: AppState }) {
       ? "systemd service"
       : "LaunchDaemon";
   const dataPathLabel = isWindows
-    ? "C:\\ProgramData\\Blocker"
+    ? "C:\\ProgramData\\BlockerD"
     : isLinux
-      ? "/var/lib/blocker"
-      : "/Library/Application Support/Blocker";
+      ? "/var/lib/blockerd"
+      : "/Library/Application Support/BlockerD";
 
   const [wantPF, setWantPF] = useState(state.localNet?.pf_active ?? false);
   const [wantDNS, setWantDNS] = useState(state.localNet?.sysdns ?? false);

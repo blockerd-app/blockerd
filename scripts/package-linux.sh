@@ -32,9 +32,9 @@ echo "[2/5] Building blockerd (${EDITION})..."
 mkdir -p "$STAGE_DIR"
 LDFLAGS="-s -w"
 if [ "$EDITION" = "pro" ]; then
-    [ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKER_LICENSE_PUBKEY}"
-    [ -n "${BLOCKER_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKER_LICENSE_SERVER}"
-    [ -n "${BLOCKER_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKER_PURCHASE_URL}"
+    [ -n "${BLOCKERD_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKERD_LICENSE_PUBKEY}"
+    [ -n "${BLOCKERD_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKERD_LICENSE_SERVER}"
+    [ -n "${BLOCKERD_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKERD_PURCHASE_URL}"
 fi
 (cd "$REPO_ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build ${GO_BUILD_TAGS[@]+"${GO_BUILD_TAGS[@]}"} -trimpath -ldflags "$LDFLAGS" -o "$STAGE_DIR/blockerd" ./cmd/blockerd)
 
@@ -88,12 +88,12 @@ if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$@"; fi
 DIR="$(cd "$(dirname "$0")" && pwd)"
 install -Dm755 "$DIR/blockerd" /usr/local/bin/blockerd
 install -Dm755 "$DIR/blocker-client" /usr/local/bin/blocker-client
-install -Dm755 "$DIR/uninstall-linux.sh" /usr/local/share/blocker/uninstall-linux.sh
+install -Dm755 "$DIR/uninstall-linux.sh" /usr/local/share/blockerd/uninstall-linux.sh
 install -Dm644 "$DIR/blockerd.service" /etc/systemd/system/blockerd.service
 install -Dm644 "$DIR/blocker.desktop" /usr/share/applications/blocker.desktop
 install -Dm644 "$DIR/blocker.png" /usr/share/icons/hicolor/256x256/apps/blocker.png
 
-DATA_DIR="/var/lib/blocker"
+DATA_DIR="/var/lib/blockerd"
 mkdir -p "$DATA_DIR" && chmod 755 "$DATA_DIR"
 if [ ! -f "$DATA_DIR/config.json" ]; then
   cat >"$DATA_DIR/config.json" <<'CFG'
@@ -101,7 +101,7 @@ if [ ! -f "$DATA_DIR/config.json" ]; then
   "mode": "standalone",
   "dns": "127.0.0.1:5300",
   "http": "127.0.0.1:8553",
-  "data": "/var/lib/blocker",
+  "data": "/var/lib/blockerd",
   "upstream": ["1.1.1.1:53", "9.9.9.9:53"],
   "sysdns": true,
   "pf": true,

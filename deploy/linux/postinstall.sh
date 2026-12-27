@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-DATA_DIR="/var/lib/blocker"
+DATA_DIR="/var/lib/blockerd"
 CONFIG="$DATA_DIR/config.json"
 
 mkdir -p "$DATA_DIR"
@@ -14,7 +14,7 @@ if [ ! -f "$CONFIG" ]; then
   "mode": "standalone",
   "dns": "127.0.0.1:5300",
   "http": "127.0.0.1:8553",
-  "data": "/var/lib/blocker",
+  "data": "/var/lib/blockerd",
   "upstream": ["1.1.1.1:53", "9.9.9.9:53"],
   "sysdns": true,
   "pf": true,

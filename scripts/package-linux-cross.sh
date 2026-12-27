@@ -31,9 +31,9 @@ if command -v container >/dev/null 2>&1; then
         -e "VERSION=$VERSION" \
         -e "ARCH=$ARCH" \
         -e "SKIP_FRONTEND=1" \
-        -e "BLOCKER_LICENSE_SERVER=${BLOCKER_LICENSE_SERVER:-}" \
-        -e "BLOCKER_LICENSE_PUBKEY=${BLOCKER_LICENSE_PUBKEY:-}" \
-        -e "BLOCKER_PURCHASE_URL=${BLOCKER_PURCHASE_URL:-}" \
+        -e "BLOCKERD_LICENSE_SERVER=${BLOCKERD_LICENSE_SERVER:-}" \
+        -e "BLOCKERD_LICENSE_PUBKEY=${BLOCKERD_LICENSE_PUBKEY:-}" \
+        -e "BLOCKERD_PURCHASE_URL=${BLOCKERD_PURCHASE_URL:-}" \
         -v "$REPO_ROOT:/src" \
         -w /src \
         "$IMAGE" \
@@ -45,9 +45,9 @@ elif command -v docker >/dev/null 2>&1; then
         -e "VERSION=$VERSION" \
         -e "ARCH=$ARCH" \
         -e "SKIP_FRONTEND=1" \
-        -e "BLOCKER_LICENSE_SERVER=${BLOCKER_LICENSE_SERVER:-}" \
-        -e "BLOCKER_LICENSE_PUBKEY=${BLOCKER_LICENSE_PUBKEY:-}" \
-        -e "BLOCKER_PURCHASE_URL=${BLOCKER_PURCHASE_URL:-}" \
+        -e "BLOCKERD_LICENSE_SERVER=${BLOCKERD_LICENSE_SERVER:-}" \
+        -e "BLOCKERD_LICENSE_PUBKEY=${BLOCKERD_LICENSE_PUBKEY:-}" \
+        -e "BLOCKERD_PURCHASE_URL=${BLOCKERD_PURCHASE_URL:-}" \
         -v "$REPO_ROOT:/src" \
         -w /src \
         "$IMAGE" \

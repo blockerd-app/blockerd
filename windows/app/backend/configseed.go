@@ -51,7 +51,7 @@ const (
 	linuxServiceName = "blockerd"
 	linuxUnitPath    = "/etc/systemd/system/blockerd.service"
 	linuxBinPath     = "/usr/local/bin/blockerd"
-	linuxDataDir     = "/var/lib/blocker"
+	linuxDataDir     = "/var/lib/blockerd"
 	linuxConfigPath  = linuxDataDir + "/config.json"
 )
 
@@ -86,16 +86,16 @@ set -e
 mkdir -p %s
 chmod 755 %s
 if [ ! -f %s ]; then
-  cat > %s <<'BLOCKER_CFG'
+  cat > %s <<'BLOCKERD_CFG'
 %s
-BLOCKER_CFG
+BLOCKERD_CFG
 fi
 chmod 600 %s
 install -d /usr/local/bin
 install -m 755 %s %s
-cat > %s <<'BLOCKER_UNIT'
+cat > %s <<'BLOCKERD_UNIT'
 %s
-BLOCKER_UNIT
+BLOCKERD_UNIT
 chmod 644 %s
 systemctl daemon-reload
 systemctl enable --now %s
@@ -164,7 +164,7 @@ fi
 rm -f /usr/local/bin/blockerd /var/log/blockerd.log /usr/share/applications/blocker.desktop
 `)
 		if purgeData {
-			b.WriteString(`rm -rf /var/lib/blocker
+			b.WriteString(`rm -rf /var/lib/blockerd
 `)
 		}
 		b.WriteString(`if [ -f /usr/local/bin/blocker-client ]; then

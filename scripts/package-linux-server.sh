@@ -28,7 +28,7 @@ fi
 
 echo "=== Packaging BlockerD DNS Server v${VERSION} (${EDITION}) for Linux (${ARCHES}) ==="
 if [ "$EDITION" = "pro" ]; then
-    echo "  License config: server=${BLOCKER_LICENSE_SERVER:-<none>} pubkey=$([ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && echo set || echo '<none>')"
+    echo "  License config: server=${BLOCKERD_LICENSE_SERVER:-<none>} pubkey=$([ -n "${BLOCKERD_LICENSE_PUBKEY:-}" ] && echo set || echo '<none>')"
 fi
 
 # 1. Build embedded Web Console once (shared across all server arches)
@@ -53,9 +53,9 @@ for ARCH in $ARCHES; do
     echo "[2/3] Cross-compiling blockerd (linux/${ARCH})..."
     LDFLAGS="-s -w -X github.com/blockerd-app/blockerd/internal/api.Version=${VERSION}"
     if [ "$EDITION" = "pro" ]; then
-        [ -n "${BLOCKER_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKER_LICENSE_PUBKEY}"
-        [ -n "${BLOCKER_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKER_LICENSE_SERVER}"
-        [ -n "${BLOCKER_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKER_PURCHASE_URL}"
+        [ -n "${BLOCKERD_LICENSE_PUBKEY:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=${BLOCKERD_LICENSE_PUBKEY}"
+        [ -n "${BLOCKERD_LICENSE_SERVER:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=${BLOCKERD_LICENSE_SERVER}"
+        [ -n "${BLOCKERD_PURCHASE_URL:-}" ] && LDFLAGS="$LDFLAGS -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=${BLOCKERD_PURCHASE_URL}"
     fi
     (cd "$REPO_ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build ${GO_BUILD_TAGS[@]+"${GO_BUILD_TAGS[@]}"} -trimpath -ldflags "$LDFLAGS" -o "$STAGE_DIR/blockerd" ./cmd/blockerd)
 

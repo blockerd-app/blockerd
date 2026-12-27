@@ -1,15 +1,15 @@
 #!/bin/sh
 set -e
 
-DATA_DIR="/var/lib/blocker"
+DATA_DIR="/var/lib/blockerd"
 CONFIG="$DATA_DIR/config.json"
 
 # Create dedicated unprivileged system user for blockerd
-if ! id -u blocker >/dev/null 2>&1; then
+if ! id -u blockerd >/dev/null 2>&1; then
     if command -v useradd >/dev/null 2>&1; then
-        useradd --system --no-create-home --home-dir "$DATA_DIR" --shell /usr/sbin/nologin blocker 2>/dev/null || true
+        useradd --system --no-create-home --home-dir "$DATA_DIR" --shell /usr/sbin/nologin blockerd 2>/dev/null || true
     elif command -v adduser >/dev/null 2>&1; then
-        adduser --system --no-create-home --home "$DATA_DIR" --group blocker 2>/dev/null || true
+        adduser --system --no-create-home --home "$DATA_DIR" --group blockerd 2>/dev/null || true
     fi
 fi
 
@@ -125,7 +125,7 @@ if [ ! -f "$CONFIG" ]; then
   "mode": "server",
   "dns": "${DNS_LISTEN}",
   "http": "0.0.0.0:8553",
-  "data": "/var/lib/blocker",
+  "data": "/var/lib/blockerd",
   "upstream": ["1.1.1.1:53", "9.9.9.9:53"],
   "sysdns": false,
   "pf": false,
@@ -139,8 +139,8 @@ if [ ! -f "$CONFIG" ]; then
 EOF
 fi
 
-if id -u blocker >/dev/null 2>&1; then
-    chown -R blocker:blocker "$DATA_DIR"
+if id -u blockerd >/dev/null 2>&1; then
+    chown -R blockerd:blockerd "$DATA_DIR"
 fi
 chmod 750 "$DATA_DIR"
 chmod 600 "$CONFIG"

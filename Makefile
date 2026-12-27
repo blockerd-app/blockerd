@@ -21,22 +21,22 @@ endif
 export EDITION VITE_EDITION
 
 # Optional build-time license locking for Pro builds (set in gitignored .env or pass on CLI):
-#   BLOCKER_LICENSE_SERVER=http://127.0.0.1:9090 BLOCKER_LICENSE_PUBKEY=<64-hex> make allmac
-BLOCKER_LICENSE_SERVER ?=
-BLOCKER_LICENSE_PUBKEY ?=
-BLOCKER_PURCHASE_URL   ?=
-export BLOCKER_LICENSE_SERVER BLOCKER_LICENSE_PUBKEY BLOCKER_PURCHASE_URL
+#   BLOCKERD_LICENSE_SERVER=http://127.0.0.1:9090 BLOCKERD_LICENSE_PUBKEY=<64-hex> make allmac
+BLOCKERD_LICENSE_SERVER ?=
+BLOCKERD_LICENSE_PUBKEY ?=
+BLOCKERD_PURCHASE_URL   ?=
+export BLOCKERD_LICENSE_SERVER BLOCKERD_LICENSE_PUBKEY BLOCKERD_PURCHASE_URL
 
 LICENSE_LDFLAGS :=
 ifeq ($(EDITION),pro)
-ifneq ($(strip $(BLOCKER_LICENSE_PUBKEY)),)
-LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=$(strip $(BLOCKER_LICENSE_PUBKEY))
+ifneq ($(strip $(BLOCKERD_LICENSE_PUBKEY)),)
+LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultPublicKeyHex=$(strip $(BLOCKERD_LICENSE_PUBKEY))
 endif
-ifneq ($(strip $(BLOCKER_LICENSE_SERVER)),)
-LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=$(strip $(BLOCKER_LICENSE_SERVER))
+ifneq ($(strip $(BLOCKERD_LICENSE_SERVER)),)
+LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultLicenseServerURL=$(strip $(BLOCKERD_LICENSE_SERVER))
 endif
-ifneq ($(strip $(BLOCKER_PURCHASE_URL)),)
-LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=$(strip $(BLOCKER_PURCHASE_URL))
+ifneq ($(strip $(BLOCKERD_PURCHASE_URL)),)
+LICENSE_LDFLAGS += -X github.com/blockerd-app/blockerd/pro/license.DefaultPurchaseURL=$(strip $(BLOCKERD_PURCHASE_URL))
 endif
 endif
 # Variables
@@ -114,8 +114,8 @@ cleanmac:
 # 2. Compile the Go binary for macOS
 buildmac: tidy web
 	@echo "Building Go binary..."
-	@if [ -n "$(strip $(BLOCKER_LICENSE_SERVER))$(strip $(BLOCKER_LICENSE_PUBKEY))" ]; then \
-		echo "  License config: server=$(or $(strip $(BLOCKER_LICENSE_SERVER)),<none>) pubkey=$(if $(strip $(BLOCKER_LICENSE_PUBKEY)),set,<none>)"; \
+	@if [ -n "$(strip $(BLOCKERD_LICENSE_SERVER))$(strip $(BLOCKERD_LICENSE_PUBKEY))" ]; then \
+		echo "  License config: server=$(or $(strip $(BLOCKERD_LICENSE_SERVER)),<none>) pubkey=$(if $(strip $(BLOCKERD_LICENSE_PUBKEY)),set,<none>)"; \
 	fi
 	@mkdir -p $(PAYLOAD_DIR)/usr/local/bin
 	GOOS=darwin GOARCH=arm64 go build $(GO_TAGS) -trimpath -ldflags "-s -w $(VERSION_LDFLAGS) $(LICENSE_LDFLAGS)" -o $(PAYLOAD_DIR)/usr/local/bin/$(BINARY_NAME) ./cmd/blockerd
@@ -330,14 +330,14 @@ run-container: build-container ## Build and run the native container service
 	-container stop blocker
 	-container rm blocker
 	# Run the container in detached mode with port mappings
-	container run -d --name blocker -p 8553:8553  -p 5300:53/tcp -p 5300:53/udp -e BLOCKER_PAGE_COUNT_CAP=100000 -v ./.data:/data blocker
+	container run -d --name blockerd -p 8553:8553  -p 5300:53/tcp -p 5300:53/udp -e BLOCKERD_PAGE_COUNT_CAP=100000 -v ./.data:/data blockerd
 
 run-container-debug: build-container ## Build and run the native container service
 	@# Stop and remove any existing container with the same name to avoid conflicts
 	-container stop blocker
 	-container rm blocker
 	# Run the container in detached mode with port mappings
-	container run -d --name blocker -p 8553:8553  -p 5300:53/tcp -p 5300:53/udp -e BLOCKER_DEBUG=true -e BLOCKER_PAGE_COUNT_CAP=100000 -v ./.data:/data blocker
+	container run -d --name blockerd -p 8553:8553  -p 5300:53/tcp -p 5300:53/udp -e BLOCKERD_DEBUG=true -e BLOCKERD_PAGE_COUNT_CAP=100000 -v ./.data:/data blockerd
 
 
 stop-container: ## Stop the running container service

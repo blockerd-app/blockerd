@@ -1,10 +1,11 @@
 [Unit]
-Description=Blocker DNS Filter
+Description=BlockerD DNS Filter
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/blockerd -config /var/lib/blocker/config.json
+EnvironmentFile=-/etc/default/blockerd
+ExecStart=/usr/local/bin/blockerd -config /var/lib/blockerd/config.json
 Restart=always
 RestartSec=2
 

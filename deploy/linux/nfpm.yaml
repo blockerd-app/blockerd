@@ -44,7 +44,7 @@ contents:
     file_info:
       mode: 0644
   - src: scripts/uninstall-linux.sh
-    dst: /usr/local/share/blocker/uninstall-linux.sh
+    dst: /usr/local/share/blockerd/uninstall-linux.sh
     file_info:
       mode: 0755
 

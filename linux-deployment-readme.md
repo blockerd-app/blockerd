@@ -59,8 +59,8 @@ sudo /tmp/blocker-server-*/install.sh
 ### What the Installer Sets Up
 - Binary: `/usr/local/bin/blockerd`
 - Systemd service: `/etc/systemd/system/blockerd.service` (runs as unprivileged system user `blocker` with `AmbientCapabilities=CAP_NET_BIND_SERVICE` so it can bind port `53` without running as `root`)
-- Data & config directory: `/var/lib/blocker/` (`chmod 750`, owned by `blocker:blocker`)
-- Default config: `/var/lib/blocker/config.json` (created on first install only; preserved on upgrades)
+- Data & config directory: `/var/lib/blockerd/` (`chmod 750`, owned by `blockerd:blockerd`)
+- Default config: `/var/lib/blockerd/config.json` (created on first install only; preserved on upgrades)
 
 ---
 
@@ -119,7 +119,7 @@ dig @127.0.0.1 google.com +short
 curl -s http://127.0.0.1:8553/api/discovery ; echo
 
 # Read the auto-generated Admin API token
-sudo cat /var/lib/blocker/api-token ; echo
+sudo cat /var/lib/blockerd/api-token ; echo
 ```
 
 Open **`http://<SERVER_IP>:8553`** in a browser and paste the Admin API token when prompted. From the Web Console you can manage:
@@ -130,7 +130,7 @@ Open **`http://<SERVER_IP>:8553`** in a browser and paste the Admin API token wh
 
 ---
 
-## 7. Server Configuration (`/var/lib/blocker/config.json`)
+## 7. Server Configuration (`/var/lib/blockerd/config.json`)
 
 Default configuration created on first install:
 
@@ -139,7 +139,7 @@ Default configuration created on first install:
   "mode": "server",
   "dns": ":53",
   "http": "0.0.0.0:8553",
-  "data": "/var/lib/blocker",
+  "data": "/var/lib/blockerd",
   "upstream": ["1.1.1.1:53", "9.9.9.9:53"],
   "sysdns": false,
   "pf": false,
@@ -158,7 +158,7 @@ Common customizations:
 - **Custom feed refresh interval:** set `"list-refresh": "12h"`.
 - **Enable DNS-over-HTTPS (DoH) server:** add `"doh": true`, `"doh-addr": ":8443"`, and either `"doh-cert"` / `"doh-key"` or `"doh-autocert-domain"`.
 
-After editing `/var/lib/blocker/config.json`, restart the service:
+After editing `/var/lib/blockerd/config.json`, restart the service:
 
 ```bash
 sudo systemctl restart blockerd
@@ -173,7 +173,7 @@ sudo systemctl restart blockerd
 2. **Same LAN (Auto-discovery):** click **Scan Network**, pick your Linux server, and click **Use This Service**.
 3. **Manual IP:** under **Connect Manually by IP**, enter `<SERVER_IP>` and port `8553`:
    - Leave **Admin Token** blank to enroll as a normal client (sees only its own queries and per-client rules).
-   - Paste the token from `sudo cat /var/lib/blocker/api-token` for full Admin Console access.
+   - Paste the token from `sudo cat /var/lib/blockerd/api-token` for full Admin Console access.
 
 ### Router / DHCP (Network-Wide)
 Set your router's LAN DHCP Primary DNS server to `<SERVER_IP>` so phones, TVs, IoT devices, and laptops automatically resolve through Blocker.
@@ -183,7 +183,7 @@ Set your router's LAN DHCP Primary DNS server to `<SERVER_IP>` so phones, TVs, I
 ## 9. Upgrade, Backup & Uninstall
 
 ### Upgrade
-Install the newer package over the existing one — `/var/lib/blocker/config.json`, `api-token`, SQLite databases, custom rules, categories, and upstream DNS preferences are preserved:
+Install the newer package over the existing one — `/var/lib/blockerd/config.json`, `api-token`, SQLite databases, custom rules, categories, and upstream DNS preferences are preserved:
 
 ```bash
 sudo apt install -y /tmp/BlockerServer-linux-amd64.deb
@@ -191,15 +191,15 @@ sudo apt install -y /tmp/BlockerServer-linux-amd64.deb
 
 ### Backup
 - Use **Web Console → Backup & restore → Export Backup** for a portable JSON export of lists, rules, categories, and client definitions.
-- Or back up `/var/lib/blocker/` directly.
+- Or back up `/var/lib/blockerd/` directly.
 
 ### Uninstall
-- **Keep `/var/lib/blocker` data:**
+- **Keep `/var/lib/blockerd` data:**
   ```bash
   sudo apt remove blocker-server      # Ubuntu / Debian
   sudo dnf remove blocker-server      # Fedora / RHEL
   ```
-- **Remove everything including `/var/lib/blocker` and `blocker` user:**
+- **Remove everything including `/var/lib/blockerd` and `blocker` user:**
   ```bash
   sudo apt purge blocker-server       # Ubuntu / Debian
   ```
@@ -215,4 +215,4 @@ docker compose up -d --build
 docker compose exec blocker cat /data/api-token
 ```
 
-See [docker-compose.yml](docker-compose.yml) for environment variables (`BLOCKER_MODE=server`, `BLOCKER_DNS`, `BLOCKER_HTTP`, `BLOCKER_ENROLL`, `BLOCKER_ADVERTISE`).
+See [docker-compose.yml](docker-compose.yml) for environment variables (`BLOCKERD_MODE=server`, `BLOCKERD_DNS`, `BLOCKERD_HTTP`, `BLOCKERD_ENROLL`, `BLOCKERD_ADVERTISE`).

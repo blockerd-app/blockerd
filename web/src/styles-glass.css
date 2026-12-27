@@ -6586,7 +6586,11 @@ input.small {
 .dbg-v2 {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--panel-inset);
+}
+
+.dbg-search-form + .dbg-v2 {
+  margin-top: var(--panel-inset);
 }
 
 .dbg-hero-card {

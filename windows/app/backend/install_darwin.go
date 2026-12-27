@@ -17,7 +17,7 @@ const (
 	launchdLabel     = "com.local.dnsfilter"
 	launchdPlistPath = "/Library/LaunchDaemons/" + launchdLabel + ".plist"
 	installedBinPath = "/usr/local/libexec/blockerd"
-	macDataDir       = "/Library/Application Support/Blocker"
+	macDataDir       = "/Library/Application Support/BlockerD"
 	macConfigPath    = macDataDir + "/config.json"
 )
 
@@ -70,17 +70,17 @@ mkdir -p %s
 chown root:wheel %s
 chmod 755 %s
 if [ ! -f %s ]; then
-  cat > %s <<'BLOCKER_CFG'
+  cat > %s <<'BLOCKERD_CFG'
 %s
-BLOCKER_CFG
+BLOCKERD_CFG
 fi
 chown root:wheel %s
 chmod 600 %s
 install -d /usr/local/libexec
 install -m 755 %s %s
-cat > %s <<'BLOCKER_PLIST'
+cat > %s <<'BLOCKERD_PLIST'
 %s
-BLOCKER_PLIST
+BLOCKERD_PLIST
 chown root:wheel %s
 chmod 644 %s
 launchctl bootout system/%s 2>/dev/null || true

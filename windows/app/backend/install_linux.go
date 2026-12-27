@@ -50,7 +50,7 @@ func runElevatedLinux(script string) error {
 }
 
 // InstallLocalService installs blockerd to /usr/local/bin/blockerd, seeds
-// /var/lib/blocker/config.json on first install, writes the systemd unit,
+// /var/lib/blockerd/config.json on first install, writes the systemd unit,
 // and enables + starts blockerd.service under one elevation prompt.
 func InstallLocalService(blockerExecutable string, dnsPort, webPort int) error {
 	return runElevatedLinux(linuxInstallScript(blockerExecutable, dnsPort, webPort))

@@ -788,7 +788,7 @@ sudo dpkg -i BlockerD-Server-linux-amd64.deb
 
 # Verify service &amp; retrieve your auto-generated admin API token:
 sudo systemctl status blockerd
-sudo cat /var/lib/blocker/api-token</code></pre>
+sudo cat /var/lib/blockerd/api-token</code></pre>
         </div>
 
         <h3>Router / Network Setup</h3>
@@ -827,11 +827,11 @@ sudo cat /var/lib/blocker/api-token</code></pre>
           <h2>3. Portal Login &amp; API Token</h2>
           <span class="section-tag">http://&lt;server-ip&gt;:8553</span>
         </div>
-        <p>When BlockerD listens on a non-loopback address (Server Mode), it automatically generates a <strong>256-bit (32-byte) quantum-safe API token</strong> stored at <code>/var/lib/blocker/api-token</code> (mode <code>0600</code>).</p>
+        <p>When BlockerD listens on a non-loopback address (Server Mode), it automatically generates a <strong>256-bit (32-byte) quantum-safe API token</strong> stored at <code>/var/lib/blockerd/api-token</code> (mode <code>0600</code>).</p>
         <ul>
           <li>Open <code>http://&lt;your-server-ip&gt;:8553</code> in any browser and paste the token to sign in.</li>
           <li>The token is stored in an <code>HttpOnly</code> session cookie, with DNS-rebinding Host validation and cross-site Origin guards enabled automatically.</li>
-          <li><strong>Reverse Proxy?</strong> Add your external hostname via <code>-allowed-hosts dns.example.com</code> (or <code>BLOCKER_ALLOWED_HOSTS</code>).</li>
+          <li><strong>Reverse Proxy?</strong> Add your external hostname via <code>-allowed-hosts dns.example.com</code> or <code>BLOCKERD_ALLOWED_HOSTS=dns.example.com</code> in <code>/etc/default/blockerd</code>.</li>
           <li><strong>Enterprise SSO (Pro):</strong> Sign in via Okta, Entra ID, Authentik, Keycloak, or Google Workspace using OIDC (PKCE) or SAML 2.0 with Admin and Read-Only RBAC roles.</li>
         </ul>
       </section>
@@ -1041,12 +1041,12 @@ sudo cat /var/lib/blocker/api-token</code></pre>
         <div class="code-wrap">
           <div class="code-head"><span>Migrate SQLite → PostgreSQL &amp; Run</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code># 1. One-shot migration of existing SQLite config (+ optional historical query logs):
-blockerd -migrate-from /var/lib/blocker \
+blockerd -migrate-from /var/lib/blockerd \
          -migrate-queries \
          -db-url "postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disable"
 
 # 2. Start BlockerD backed by PostgreSQL (all sibling nodes auto-sync via policy_rev):
-BLOCKER_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disable" blockerd</code></pre>
+BLOCKERD_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disable" blockerd</code></pre>
         </div>
 
         <h3>SQLite Primary → Replica Sync</h3>
@@ -1081,16 +1081,16 @@ BLOCKER_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disa
               <tr><th>Flag</th><th>Env Var</th><th>Default</th><th>Description</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>-dns</code></td><td><code>BLOCKER_DNS</code></td><td><code>:53</code></td><td>UDP/TCP DNS listen address</td></tr>
-              <tr><td><code>-http</code></td><td><code>BLOCKER_HTTP</code></td><td><code>0.0.0.0:8553</code></td><td>Web Console &amp; REST API address</td></tr>
-              <tr><td><code>-upstreams</code></td><td><code>BLOCKER_UPSTREAMS</code></td><td>DoH + 1.1.1.1 / 9.9.9.9</td><td>Comma-separated upstream resolvers (IP:port or DoH URLs)</td></tr>
-              <tr><td><code>-pq-tls</code></td><td><code>BLOCKER_PQ_TLS</code></td><td><code>hybrid</code></td><td>Post-Quantum TLS mode: <code>hybrid</code> | <code>strict</code> (FIPS 203 ML-KEM)</td></tr>
-              <tr><td><code>-doh</code> / <code>-doh-addr</code></td><td><code>BLOCKER_DOH</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:8443</code></td><td>Enable RFC 8484 DNS-over-HTTPS listener</td></tr>
-              <tr><td><code>-dot</code> / <code>-dot-addr</code></td><td><code>BLOCKER_DOT</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:853</code></td><td>Enable RFC 7858 DNS-over-TLS listener</td></tr>
-              <tr><td><code>-db-url</code></td><td><code>BLOCKER_DB_URL</code></td><td><em>(SQLite)</em></td><td>PostgreSQL DSN for shared control plane &amp; query logs</td></tr>
-              <tr><td><code>-allowed-hosts</code></td><td><code>BLOCKER_ALLOWED_HOSTS</code></td><td><em>(auto LAN)</em></td><td>Extra HTTP Host headers permitted (for reverse proxies)</td></tr>
-              <tr><td><code>-sync-from</code></td><td><code>BLOCKER_SYNC_FROM</code></td><td><em>(off)</em></td><td>Primary BlockerD URL for HA replica synchronization</td></tr>
-              <tr><td><code>-metrics-public</code></td><td><code>BLOCKER_METRICS_PUBLIC</code></td><td><code>false</code></td><td>Allow unauthenticated Prometheus scraping of <code>/metrics</code></td></tr>
+              <tr><td><code>-dns</code></td><td><code>BLOCKERD_DNS</code></td><td><code>:53</code></td><td>UDP/TCP DNS listen address</td></tr>
+              <tr><td><code>-http</code></td><td><code>BLOCKERD_HTTP</code></td><td><code>0.0.0.0:8553</code></td><td>Web Console &amp; REST API address</td></tr>
+              <tr><td><code>-upstream</code></td><td><code>BLOCKERD_UPSTREAM</code></td><td>DoH + 1.1.1.1 / 9.9.9.9</td><td>Comma-separated upstream resolvers (IP:port or DoH URLs)</td></tr>
+              <tr><td><code>-pq-tls</code></td><td><code>BLOCKERD_PQ_TLS</code></td><td><code>hybrid</code></td><td>Post-Quantum TLS mode: <code>hybrid</code> | <code>strict</code> (FIPS 203 ML-KEM)</td></tr>
+              <tr><td><code>-doh</code> / <code>-doh-addr</code></td><td><code>BLOCKERD_DOH</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:8443</code></td><td>Enable RFC 8484 DNS-over-HTTPS listener</td></tr>
+              <tr><td><code>-dot</code> / <code>-dot-addr</code></td><td><code>BLOCKERD_DOT</code> / <code>_ADDR</code></td><td><code>false</code> / <code>:853</code></td><td>Enable RFC 7858 DNS-over-TLS listener</td></tr>
+              <tr><td><code>-db-url</code></td><td><code>BLOCKERD_DB_URL</code></td><td><em>(SQLite)</em></td><td>PostgreSQL DSN for shared control plane &amp; query logs</td></tr>
+              <tr><td><code>-allowed-hosts</code></td><td><code>BLOCKERD_ALLOWED_HOSTS</code></td><td><em>(auto LAN)</em></td><td>Extra HTTP Host headers permitted (for reverse proxies)</td></tr>
+              <tr><td><code>-sync-from</code></td><td><code>BLOCKERD_SYNC_FROM</code></td><td><em>(off)</em></td><td>Primary BlockerD URL for HA replica synchronization</td></tr>
+              <tr><td><code>-metrics-public</code></td><td><code>BLOCKERD_METRICS_PUBLIC</code></td><td><code>false</code></td><td>Allow unauthenticated Prometheus scraping of <code>/metrics</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -1105,7 +1105,7 @@ BLOCKER_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=disa
         <p>Every action in the Web Console is backed by a clean JSON REST API. Authenticate using <code>Authorization: Bearer &lt;api-token&gt;</code>.</p>
         <div class="code-wrap">
           <div class="code-head"><span>Quick API Examples</span><button class="copy-btn" type="button">Copy</button></div>
-          <pre><code>TOKEN="$(sudo cat /var/lib/blocker/api-token)"
+          <pre><code>TOKEN="$(sudo cat /var/lib/blockerd/api-token)"
 BASE="http://127.0.0.1:8553"
 
 # Check health &amp; readiness (unauthenticated):

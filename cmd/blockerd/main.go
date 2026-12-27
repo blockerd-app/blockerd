@@ -52,58 +52,58 @@ func main() {
 func runServer(ctx context.Context, stop context.CancelFunc) {
 	defName, _ := os.Hostname()
 	var (
-		dnsAddr       = flag.String("dns", env("BLOCKER_DNS", ":53"), "DNS listen address")
-		httpAddr      = flag.String("http", env("BLOCKER_HTTP", "127.0.0.1:8553"), "dashboard/API listen address")
-		mode          = flag.String("mode", env("BLOCKER_MODE", "auto"), "operating mode: auto | standalone | server")
-		dataDir       = flag.String("data", env("BLOCKER_DATA", defaultDataDir()), "data directory")
-		upstreams     = flag.String("upstream", env("BLOCKER_UPSTREAM", "1.1.1.1:53,9.9.9.9:53"), "comma-separated upstream resolvers (ip:port, or https://host/path for DNS-over-HTTPS)")
-		debugMode     = flag.Bool("debug", envBool("BLOCKER_DEBUG"), "enable debug mode and local dev origins")
+		dnsAddr       = flag.String("dns", env("BLOCKERD_DNS", ":53"), "DNS listen address")
+		httpAddr      = flag.String("http", env("BLOCKERD_HTTP", "127.0.0.1:8553"), "dashboard/API listen address")
+		mode          = flag.String("mode", env("BLOCKERD_MODE", "auto"), "operating mode: auto | standalone | server")
+		dataDir       = flag.String("data", env("BLOCKERD_DATA", defaultDataDir()), "data directory")
+		upstreams     = flag.String("upstream", env("BLOCKERD_UPSTREAM", "1.1.1.1:53,9.9.9.9:53"), "comma-separated upstream resolvers (ip:port, or https://host/path for DNS-over-HTTPS)")
+		debugMode     = flag.Bool("debug", envBool("BLOCKERD_DEBUG"), "enable debug mode and local dev origins")
 		manageDNS     = flag.Bool("sysdns", false, "point macOS network services at this resolver (needs root)")
 		usePF         = flag.Bool("pf", false, "redirect :53 -> -pf-port with pf instead of binding :53 (needs root)")
 		pfPort        = flag.Int("pf-port", 5300, "unprivileged DNS port used with -pf")
 		pfLanIf       = flag.String("pf-lan-if", "", "with -pf: also serve LAN clients on this interface (e.g. en0)")
 		listDays      = flag.Int("retain-days", 30, "days of query log to keep")
-		listRefresh   = flag.Duration("list-refresh", envDuration("BLOCKER_LIST_REFRESH", 24*time.Hour), "how often to refresh enabled blocklists and categories")
-		catCatalogURL = flag.String("category-catalog-url", env("BLOCKER_CATEGORY_CATALOG_URL", "https://downloads.blockerd.app/lists/catalog.json"), "optional URL to a remote category catalog.json manifest")
-		token         = flag.String("token", os.Getenv("BLOCKER_TOKEN"), "API token (auto-generated when -http is not loopback)")
-		advertise  = flag.Bool("advertise", envBool("BLOCKER_ADVERTISE"), "announce this server on the LAN via Bonjour (_blocker._tcp)")
-		dnsPublic  = flag.Int("dns-public-port", envInt("BLOCKER_DNS_PUBLIC_PORT"), "DNS port clients should use when it differs from the listen port (containers with published ports)")
-		pageCap    = flag.Int("page-count-cap", envIntOr("BLOCKER_PAGE_COUNT_CAP", 10000), "query log: count at most this many matches for searches and filters (unfiltered totals are always exact)")
-		slowMs     = flag.Int("slow-ms", envIntOr("BLOCKER_SLOW_MS", 150), "log DNS queries slower than this many ms (0 = off)")
-		stale      = flag.Duration("stale", envDuration("BLOCKER_STALE", time.Hour), "serve expired answers for this long while refreshing them in the background (0 = off)")
-		dnsWorkers          = flag.Int("dns-workers", envIntOr("BLOCKER_DNS_WORKERS", 4), "background workers for async cache and log writes")
-		dnsQueue            = flag.Int("dns-queue", envIntOr("BLOCKER_DNS_QUEUE", 8192), "buffer size for async DNS post-query worker queue")
-		dnsListeners        = flag.Int("dns-listeners", envInt("BLOCKER_DNS_LISTENERS"), "SO_REUSEPORT UDP listeners (0 = auto: min(NumCPU, 8) on Unix, 1 on Windows)")
-		logQueries          = flag.Bool("log-queries", envBoolOr("BLOCKER_LOG_QUERIES", true), "persist DNS query logs to SQLite (disable on high-QPS stateless edge nodes)")
-		rateLimitQPS        = flag.Int("rate-limit-qps", envInt("BLOCKER_RATE_LIMIT_QPS"), "optional per-client-IP DNS rate limit in QPS (0 = disabled)")
-		rateLimitBurst      = flag.Int("rate-limit-burst", envInt("BLOCKER_RATE_LIMIT_BURST"), "per-client-IP DNS burst size (0 = 2x rate-limit-qps)")
-		maxUpstreamInflight = flag.Int("max-upstream-inflight", envIntOr("BLOCKER_MAX_UPSTREAM_INFLIGHT", 1024), "max concurrent upstream DNS cache-miss lookups (0 = unlimited)")
-		enroll     = flag.String("enroll", env("BLOCKER_ENROLL", "auto"), "how clients get a token: auto | approve | off")
-		name       = flag.String("name", env("BLOCKER_NAME", defName), "server name shown to clients")
+		listRefresh   = flag.Duration("list-refresh", envDuration("BLOCKERD_LIST_REFRESH", 24*time.Hour), "how often to refresh enabled blocklists and categories")
+		catCatalogURL = flag.String("category-catalog-url", env("BLOCKERD_CATEGORY_CATALOG_URL", "https://downloads.blockerd.app/lists/catalog.json"), "optional URL to a remote category catalog.json manifest")
+		token         = flag.String("token", lookupEnv("BLOCKERD_TOKEN"), "API token (auto-generated when -http is not loopback)")
+		advertise  = flag.Bool("advertise", envBool("BLOCKERD_ADVERTISE"), "announce this server on the LAN via Bonjour (_blocker._tcp)")
+		dnsPublic  = flag.Int("dns-public-port", envInt("BLOCKERD_DNS_PUBLIC_PORT"), "DNS port clients should use when it differs from the listen port (containers with published ports)")
+		pageCap    = flag.Int("page-count-cap", envIntOr("BLOCKERD_PAGE_COUNT_CAP", 10000), "query log: count at most this many matches for searches and filters (unfiltered totals are always exact)")
+		slowMs     = flag.Int("slow-ms", envIntOr("BLOCKERD_SLOW_MS", 150), "log DNS queries slower than this many ms (0 = off)")
+		stale      = flag.Duration("stale", envDuration("BLOCKERD_STALE", time.Hour), "serve expired answers for this long while refreshing them in the background (0 = off)")
+		dnsWorkers          = flag.Int("dns-workers", envIntOr("BLOCKERD_DNS_WORKERS", 4), "background workers for async cache and log writes")
+		dnsQueue            = flag.Int("dns-queue", envIntOr("BLOCKERD_DNS_QUEUE", 8192), "buffer size for async DNS post-query worker queue")
+		dnsListeners        = flag.Int("dns-listeners", envInt("BLOCKERD_DNS_LISTENERS"), "SO_REUSEPORT UDP listeners (0 = auto: min(NumCPU, 8) on Unix, 1 on Windows)")
+		logQueries          = flag.Bool("log-queries", envBoolOr("BLOCKERD_LOG_QUERIES", true), "persist DNS query logs to SQLite (disable on high-QPS stateless edge nodes)")
+		rateLimitQPS        = flag.Int("rate-limit-qps", envInt("BLOCKERD_RATE_LIMIT_QPS"), "optional per-client-IP DNS rate limit in QPS (0 = disabled)")
+		rateLimitBurst      = flag.Int("rate-limit-burst", envInt("BLOCKERD_RATE_LIMIT_BURST"), "per-client-IP DNS burst size (0 = 2x rate-limit-qps)")
+		maxUpstreamInflight = flag.Int("max-upstream-inflight", envIntOr("BLOCKERD_MAX_UPSTREAM_INFLIGHT", 1024), "max concurrent upstream DNS cache-miss lookups (0 = unlimited)")
+		enroll     = flag.String("enroll", env("BLOCKERD_ENROLL", "auto"), "how clients get a token: auto | approve | off")
+		name       = flag.String("name", env("BLOCKERD_NAME", defName), "server name shown to clients")
 		relayMode  = flag.Bool("relay", false, "Mac client mode: forward 127.0.0.1:53 to a discovered Blocker server")
 		relayDNS   = flag.String("relay-dns", "127.0.0.1:53", "relay mode: DNS listen address")
 		relayCtl   = flag.String("relay-control", "127.0.0.1:8053", "relay mode: control API (token protected)")
 		fallback   = flag.String("fallback", "1.1.1.1:53,9.9.9.9:53", "relay mode: resolvers used while the server is unreachable")
 		cfgPath    = flag.String("config", "", "path to config.json")
 
-		doh                 = flag.Bool("doh", envBool("BLOCKER_DOH"), "enable DNS-over-HTTPS (RFC 8484) on -doh-addr")
-		dohAddr             = flag.String("doh-addr", env("BLOCKER_DOH_ADDR", ":8443"), "DNS-over-HTTPS listen address")
-		dohCert             = flag.String("doh-cert", env("BLOCKER_DOH_CERT", ""), "DNS-over-HTTPS/DoT: TLS certificate PEM path (unused with -doh-autocert-domain)")
-		dohKey              = flag.String("doh-key", env("BLOCKER_DOH_KEY", ""), "DNS-over-HTTPS/DoT: TLS key PEM path (unused with -doh-autocert-domain)")
-		dohAutocertDomain   = flag.String("doh-autocert-domain", env("BLOCKER_DOH_AUTOCERT_DOMAIN", ""), "DNS-over-HTTPS/DoT: public hostname to auto-issue a Let's Encrypt cert for via TLS-ALPN-01 (needs -doh-addr reachable as this host's :443)")
-		dohAutocertCacheDir = flag.String("doh-autocert-cache-dir", env("BLOCKER_DOH_AUTOCERT_CACHE_DIR", ""), "DNS-over-HTTPS/DoT: where autocert caches issued certs (default: <data>/autocert)")
-		dohTrustXFF         = flag.Bool("doh-trust-xff", envBool("BLOCKER_DOH_TRUST_XFF"), "DNS-over-HTTPS: trust X-Forwarded-For for client IP (only behind a trusted reverse proxy)")
-		dot                 = flag.Bool("dot", envBool("BLOCKER_DOT"), "enable DNS-over-TLS (RFC 7858) on -dot-addr")
-		dotAddr             = flag.String("dot-addr", env("BLOCKER_DOT_ADDR", ":853"), "DNS-over-TLS listen address")
-		pqTLS               = flag.String("pq-tls", env("BLOCKER_PQ_TLS", pqtls.ModeHybrid), "post-quantum TLS key exchange mode (NIST FIPS 203 ML-KEM): hybrid | strict")
+		doh                 = flag.Bool("doh", envBool("BLOCKERD_DOH"), "enable DNS-over-HTTPS (RFC 8484) on -doh-addr")
+		dohAddr             = flag.String("doh-addr", env("BLOCKERD_DOH_ADDR", ":8443"), "DNS-over-HTTPS listen address")
+		dohCert             = flag.String("doh-cert", env("BLOCKERD_DOH_CERT", ""), "DNS-over-HTTPS/DoT: TLS certificate PEM path (unused with -doh-autocert-domain)")
+		dohKey              = flag.String("doh-key", env("BLOCKERD_DOH_KEY", ""), "DNS-over-HTTPS/DoT: TLS key PEM path (unused with -doh-autocert-domain)")
+		dohAutocertDomain   = flag.String("doh-autocert-domain", env("BLOCKERD_DOH_AUTOCERT_DOMAIN", ""), "DNS-over-HTTPS/DoT: public hostname to auto-issue a Let's Encrypt cert for via TLS-ALPN-01 (needs -doh-addr reachable as this host's :443)")
+		dohAutocertCacheDir = flag.String("doh-autocert-cache-dir", env("BLOCKERD_DOH_AUTOCERT_CACHE_DIR", ""), "DNS-over-HTTPS/DoT: where autocert caches issued certs (default: <data>/autocert)")
+		dohTrustXFF         = flag.Bool("doh-trust-xff", envBool("BLOCKERD_DOH_TRUST_XFF"), "DNS-over-HTTPS: trust X-Forwarded-For for client IP (only behind a trusted reverse proxy)")
+		dot                 = flag.Bool("dot", envBool("BLOCKERD_DOT"), "enable DNS-over-TLS (RFC 7858) on -dot-addr")
+		dotAddr             = flag.String("dot-addr", env("BLOCKERD_DOT_ADDR", ":853"), "DNS-over-TLS listen address")
+		pqTLS               = flag.String("pq-tls", env("BLOCKERD_PQ_TLS", pqtls.ModeHybrid), "post-quantum TLS key exchange mode (NIST FIPS 203 ML-KEM): hybrid | strict")
 
-		syncFrom       = flag.String("sync-from", env("BLOCKER_SYNC_FROM", ""), "HA replica mode: Primary server base URL to sync rules/lists/categories from (e.g. https://primary:8553)")
-		syncToken      = flag.String("sync-token", env("BLOCKER_SYNC_TOKEN", ""), "HA sync bearer token (on Primary: dedicated read-only sync token; on Replica: token for Primary)")
-		syncInterval   = flag.Duration("sync-interval", envDuration("BLOCKER_SYNC_INTERVAL", 30*time.Second), "HA replica sync poll interval")
-		allowedHosts   = flag.String("allowed-hosts", env("BLOCKER_ALLOWED_HOSTS", ""), "comma-separated extra HTTP Host headers allowed (e.g. dns.corp.internal,*.corp.internal)")
-		metricsPublic  = flag.Bool("metrics-public", envBool("BLOCKER_METRICS_PUBLIC"), "allow unauthenticated Prometheus scraping of GET /metrics (default requires admin or sync token when API token is set)")
-		dbURL          = flag.String("db-url", env("BLOCKER_DB_URL", ""), "optional PostgreSQL DSN (postgres://...) for shared control plane and centralized query logs (default: local SQLite)")
-		dbMaxConns     = flag.Int("db-max-conns", envIntOr("BLOCKER_DB_MAX_CONNS", 25), "max open database connections when using PostgreSQL")
+		syncFrom       = flag.String("sync-from", env("BLOCKERD_SYNC_FROM", ""), "HA replica mode: Primary server base URL to sync rules/lists/categories from (e.g. https://primary:8553)")
+		syncToken      = flag.String("sync-token", env("BLOCKERD_SYNC_TOKEN", ""), "HA sync bearer token (on Primary: dedicated read-only sync token; on Replica: token for Primary)")
+		syncInterval   = flag.Duration("sync-interval", envDuration("BLOCKERD_SYNC_INTERVAL", 30*time.Second), "HA replica sync poll interval")
+		allowedHosts   = flag.String("allowed-hosts", env("BLOCKERD_ALLOWED_HOSTS", ""), "comma-separated extra HTTP Host headers allowed (e.g. dns.corp.internal,*.corp.internal)")
+		metricsPublic  = flag.Bool("metrics-public", envBool("BLOCKERD_METRICS_PUBLIC"), "allow unauthenticated Prometheus scraping of GET /metrics (default requires admin or sync token when API token is set)")
+		dbURL          = flag.String("db-url", env("BLOCKERD_DB_URL", ""), "optional PostgreSQL DSN (postgres://...) for shared control plane and centralized query logs (default: local SQLite)")
+		dbMaxConns     = flag.Int("db-max-conns", envIntOr("BLOCKERD_DB_MAX_CONNS", 25), "max open database connections when using PostgreSQL")
 		migrateFrom    = flag.String("migrate-from", "", "one-shot migration: copy an existing SQLite data directory into -db-url PostgreSQL and exit")
 		migrateQueries = flag.Bool("migrate-queries", false, "with -migrate-from: also migrate historical query log rows into PostgreSQL")
 	)
@@ -114,7 +114,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	cliSet := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { cliSet[f.Name] = true })
 	cfgSet := applyConfig(*cfgPath)
-	httpExplicit := cliSet["http"] || os.Getenv("BLOCKER_HTTP") != "" || cfgSet["http"]
+	httpExplicit := cliSet["http"] || lookupEnv("BLOCKERD_HTTP") != "" || cfgSet["http"]
 
 	effectiveMode, err := resolveMode(*mode, *httpAddr, *advertise, *pfLanIf)
 	if err != nil {
@@ -153,8 +153,6 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		}
 		return
 	}
-
-	migrateLegacyDataDir(*dataDir)
 
 	st, err := store.OpenWithConfig(store.Config{
 		DataDir:  *dataDir,
@@ -307,7 +305,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	pqExplicit := cliSet["pq-tls"] || os.Getenv("BLOCKER_PQ_TLS") != "" || cfgSet["pq-tls"]
+	pqExplicit := cliSet["pq-tls"] || lookupEnv("BLOCKERD_PQ_TLS") != "" || cfgSet["pq-tls"]
 	dns.SetUpstreamPQMode(pqMode)
 	log.Printf("post-quantum tls ready: mode=%s standard=%q groups=%v", pqMode, pqtls.Standard, pqtls.SupportedGroupNames())
 
@@ -821,8 +819,12 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+func lookupEnv(k string) string {
+	return os.Getenv(k)
+}
+
 func env(k, def string) string {
-	if v := os.Getenv(k); v != "" {
+	if v := lookupEnv(k); v != "" {
 		return v
 	}
 	return def
@@ -833,7 +835,7 @@ func envBool(k string) bool {
 }
 
 func envBoolOr(k string, def bool) bool {
-	v := strings.TrimSpace(strings.ToLower(os.Getenv(k)))
+	v := strings.TrimSpace(strings.ToLower(lookupEnv(k)))
 	if v == "" {
 		return def
 	}
@@ -851,78 +853,25 @@ func defaultDataDir() string {
 		return "/Library/Application Support/BlockerD"
 	}
 	if runtime.GOOS == "windows" {
-		return filepath.Join(os.Getenv("ProgramData"), "Blocker")
+		return filepath.Join(os.Getenv("ProgramData"), "BlockerD")
 	}
-	return "/var/lib/blocker"
-}
-
-// migrateLegacyDataDir moves legacy macOS data from /Library/Application Support/Blocker
-// into /Library/Application Support/BlockerD if the target directory does not yet have
-// blocker.db, ensuring upgrades from v1.0.0–v1.0.4 never lose history, rules, or licenses
-// regardless of whether the user upgraded via DMG, Homebrew, .pkg, or dev-install.
-func migrateLegacyDataDir(dataDir string) {
-	if runtime.GOOS != "darwin" {
-		return
-	}
-	const (
-		newDir    = "/Library/Application Support/BlockerD"
-		legacyDir = "/Library/Application Support/Blocker"
-	)
-	if filepath.Clean(dataDir) != newDir {
-		return
-	}
-	migrateDataDirFromLegacy(legacyDir, newDir)
-}
-
-func migrateDataDirFromLegacy(legacyDir, newDir string) {
-	if _, err := os.Stat(filepath.Join(newDir, "blocker.db")); err == nil {
-		return // already populated
-	}
-	if _, err := os.Stat(filepath.Join(legacyDir, "blocker.db")); err != nil {
-		return // no legacy DB to migrate
-	}
-	if err := os.MkdirAll(newDir, 0o755); err != nil {
-		log.Printf("legacy data migration: mkdir %s: %v", newDir, err)
-		return
-	}
-	entries, err := os.ReadDir(legacyDir)
-	if err != nil {
-		log.Printf("legacy data migration: readdir %s: %v", legacyDir, err)
-		return
-	}
-	moved := 0
-	for _, entry := range entries {
-		src := filepath.Join(legacyDir, entry.Name())
-		dst := filepath.Join(newDir, entry.Name())
-		if _, err := os.Stat(dst); err == nil {
-			continue // keep existing file (e.g. freshly written config.json)
-		}
-		if err := os.Rename(src, dst); err != nil {
-			log.Printf("legacy data migration: move %s -> %s: %v", src, dst, err)
-			continue
-		}
-		moved++
-	}
-	if moved > 0 {
-		log.Printf("legacy data migration: moved %d item(s) from %s to %s", moved, legacyDir, newDir)
-		_ = os.Rename(legacyDir, legacyDir+".migrated")
-	}
+	return "/var/lib/blockerd"
 }
 
 func envInt(k string) int {
-	n, _ := strconv.Atoi(os.Getenv(k))
+	n, _ := strconv.Atoi(lookupEnv(k))
 	return n
 }
 
 func envIntOr(k string, def int) int {
-	if n, err := strconv.Atoi(os.Getenv(k)); err == nil && n > 0 {
+	if n, err := strconv.Atoi(lookupEnv(k)); err == nil && n > 0 {
 		return n
 	}
 	return def
 }
 
 func envDuration(k string, def time.Duration) time.Duration {
-	if d, err := time.ParseDuration(os.Getenv(k)); err == nil && d >= 0 {
+	if d, err := time.ParseDuration(lookupEnv(k)); err == nil && d >= 0 {
 		return d
 	}
 	return def

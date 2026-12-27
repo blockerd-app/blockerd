@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import DomainDebuggerView from '../components/DomainDebuggerView'
 import { SearchCode, Search, RefreshCw } from 'lucide-react'
@@ -47,6 +47,7 @@ export default function DomainDebugger({
       submitted?.seq,
     ],
     enabled: !!submitted?.domain,
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api.debugDomain({
         domain: submitted!.domain,
@@ -234,6 +235,12 @@ export default function DomainDebugger({
           result={debugQ.data}
           readOnly={readOnly}
           admin={admin}
+          probeEnabled={!!submitted?.resolve}
+          probeLoading={debugQ.isFetching && !!submitted?.resolve}
+          onRunProbe={() => {
+            setResolve(true)
+            setSubmitted((prev) => (prev ? { ...prev, resolve: true, seq: prev.seq + 1 } : null))
+          }}
           onRefresh={() => debugQ.refetch()}
         />
       )}

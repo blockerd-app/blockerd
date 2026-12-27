@@ -7,7 +7,7 @@ import (
 )
 
 func TestSeedConfigJSONValidAndStandalone(t *testing.T) {
-	raw := SeedConfigJSON("/var/lib/blocker", 5300, 8553)
+	raw := SeedConfigJSON("/var/lib/blockerd", 5300, 8553)
 	var m map[string]any
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
 		t.Fatalf("SeedConfigJSON invalid JSON: %v\n%s", err, raw)
@@ -23,7 +23,7 @@ func TestSeedConfigJSONValidAndStandalone(t *testing.T) {
 func TestLinuxScripts(t *testing.T) {
 	inst := linuxInstallScript("/tmp/blockerd", 5300, 8553)
 	for _, want := range []string{
-		"/var/lib/blocker/config.json",
+		"/var/lib/blockerd/config.json",
 		"/etc/systemd/system/blockerd.service",
 		"systemctl daemon-reload",
 		"systemctl enable --now blockerd",
@@ -46,14 +46,14 @@ func TestLinuxScripts(t *testing.T) {
 			t.Errorf("linux restore script missing %q", want)
 		}
 	}
-	if strings.Contains(restore, "rm -rf /var/lib/blocker") || strings.Contains(restore, "rm -f /usr/local/bin/blockerd") {
+	if strings.Contains(restore, "rm -rf /var/lib/blockerd") || strings.Contains(restore, "rm -f /usr/local/bin/blockerd") {
 		t.Error("linux restore-only script must not delete binary or user data")
 	}
 
 	uninst := linuxRootCleanupScript(true, true)
 	for _, want := range []string{
 		"rm -f /usr/local/bin/blockerd",
-		"rm -rf /var/lib/blocker",
+		"rm -rf /var/lib/blockerd",
 		"blocker-client",
 	} {
 		if !strings.Contains(uninst, want) {
