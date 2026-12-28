@@ -39,6 +39,7 @@ interface QueryLogProps {
   license?: LicenseStatus
   proAvailable?: boolean
   readOnly?: boolean
+  isClient?: boolean
   onOpenUpgrade?: () => void
 }
 
@@ -184,7 +185,7 @@ function QueryStatusCell({ row }: { row: Query }) {
   )
 }
 
-export default function QueryLog({ initialSearch, initialClient, license, proAvailable = proExt.proEnabled, readOnly = false, onOpenUpgrade }: QueryLogProps = {}) {
+export default function QueryLog({ initialSearch, initialClient, license, proAvailable = proExt.proEnabled, readOnly = false, isClient = false, onOpenUpgrade }: QueryLogProps = {}) {
   const qc = useQueryClient()
   const toast = useToast()
   const [page, setPage] = useState(1)
@@ -240,7 +241,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
     }
   }, [initialClient])
 
-  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false }) // admin / read-only portal
+  const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false, enabled: !isClient }) // admin / read-only portal
   const clientByIP = Object.fromEntries(
     clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c])) ?? []
   )
@@ -555,7 +556,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
           <thead>
             <tr>
               <th>Time</th>
-              <th>Client</th>
+              {!isClient && <th>Client</th>}
               <th>Domain</th>
               <th>Type</th>
               <th>Status</th>
@@ -569,6 +570,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
               return (
               <tr key={rowKey} className={r.blocked ? 'row-blocked' : ''}>
                 <td className="cell-time">{new Date(r.time).toLocaleTimeString()}</td>
+                {!isClient && (
                 <td className="cell-client">
                   {portalClients ? (
                     (() => {
@@ -603,6 +605,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                     <span className="client-pill">{names[r.client] ?? r.client}</span>
                   )}
                 </td>
+                )}
                 <td className="domain cell-domain">
                   <div className="qlog-domain-wrap">
                     <code>{r.domain}</code>

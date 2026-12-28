@@ -524,6 +524,29 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <p className="panel-subtitle">Most active hostnames queried across the network</p>
               </div>
             </div>
+          </div>
+
+          <div className="panel-filter-row">
+            <div className="panel-search-bar">
+              <Search size={14} className="search-icon" />
+              <input
+                type="text"
+                placeholder="Filter top domains…"
+                value={domainFilter}
+                onChange={(e) => setDomainFilter(e.target.value)}
+                className="search-input"
+              />
+              {domainFilter && (
+                <button
+                  type="button"
+                  className="clear-search-btn"
+                  aria-label="Clear filter"
+                  onClick={() => setDomainFilter('')}
+                >
+                  ×
+                </button>
+              )}
+            </div>
 
             <div className="segmented-control">
               <button
@@ -545,27 +568,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 Allowed
               </button>
             </div>
-          </div>
-
-          <div className="panel-search-bar">
-            <Search size={14} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Filter top domains…"
-              value={domainFilter}
-              onChange={(e) => setDomainFilter(e.target.value)}
-              className="search-input"
-            />
-            {domainFilter && (
-              <button
-                type="button"
-                className="clear-search-btn"
-                aria-label="Clear filter"
-                onClick={() => setDomainFilter('')}
-              >
-                ×
-              </button>
-            )}
           </div>
 
           <div className="insight-list">
@@ -662,6 +664,29 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <p className="panel-subtitle">Query distribution per configured or detected client</p>
               </div>
             </div>
+          </div>
+
+          <div className="panel-filter-row">
+            <div className="panel-search-bar">
+              <Search size={14} className="search-icon" />
+              <input
+                type="text"
+                placeholder="Filter client devices…"
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="search-input"
+              />
+              {clientFilter && (
+                <button
+                  type="button"
+                  className="clear-search-btn"
+                  aria-label="Clear client filter"
+                  onClick={() => setClientFilter('')}
+                >
+                  ×
+                </button>
+              )}
+            </div>
 
             <div className="segmented-control">
               <button
@@ -683,27 +708,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 Allowed
               </button>
             </div>
-          </div>
-
-          <div className="panel-search-bar">
-            <Search size={14} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Filter client devices…"
-              value={clientFilter}
-              onChange={(e) => setClientFilter(e.target.value)}
-              className="search-input"
-            />
-            {clientFilter && (
-              <button
-                type="button"
-                className="clear-search-btn"
-                aria-label="Clear client filter"
-                onClick={() => setClientFilter('')}
-              >
-                ×
-              </button>
-            )}
           </div>
 
           <div className="insight-list">

@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
   const edition = (env.VITE_EDITION || (hasPro ? "pro" : "community")).toLowerCase();
   const usePro = hasPro && edition !== "community";
 
+  const apiTarget = env.BLOCKERD_API || "http://localhost:8553";
+  const apiOrigin = new URL(apiTarget).origin;
+
   return {
     fmt: {},
     lint: {
@@ -32,9 +35,16 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api": {
-          target: env.BLOCKERD_API || "http://localhost:8553",
+          target: apiTarget,
           changeOrigin: true,
           secure: false,
+          configure: (proxy) => {
+            proxy.on("proxyReq", (proxyReq) => {
+              if (proxyReq.getHeader("origin")) {
+                proxyReq.setHeader("origin", apiOrigin);
+              }
+            });
+          },
         },
       },
     },

@@ -45,6 +45,11 @@ export type ImportResult = {
     webhooks_added: number;
     webhooks_existing: number;
   };
+  sso?: {
+    updated: boolean;
+    provider?: string;
+    enabled: boolean;
+  };
   warnings?: string[];
 };
 export type MigrateImportResult = ImportResult & {
@@ -717,8 +722,13 @@ export const api = {
       "blocker-export.json";
     return { blob: await r.blob(), name };
   },
-  importDoc: (text: string, dryRun: boolean) =>
-    req<ImportResult>(`/api/import${dryRun ? "?dry_run=1" : ""}`, { method: "POST", body: text }),
+  importDoc: (text: string, dryRun: boolean, include?: string[]) => {
+    const qs = new URLSearchParams();
+    if (dryRun) qs.set("dry_run", "1");
+    if (include && include.length > 0) qs.set("include", include.join(","));
+    const q = qs.toString();
+    return req<ImportResult>(`/api/import${q ? `?${q}` : ""}`, { method: "POST", body: text });
+  },
   importMigrate: async (file: File, dryRun: boolean): Promise<MigrateImportResult> => {
     const t = token();
     const form = new FormData();

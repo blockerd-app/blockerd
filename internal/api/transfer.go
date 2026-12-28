@@ -17,40 +17,119 @@ import (
 	"github.com/blockerd-app/blockerd/internal/store"
 )
 
-// GET /api/export[?include=lists,rules,clients,apps,local_dns,settings] (admin)
-// Returns a downloadable JSON backup document. Never contains API tokens, client tokens,
-// TLS private keys, webhook bearer tokens, license keys, or query logs.
-func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
-	opts := store.ExportOptions{
-		Lists:    true,
-		Rules:    true,
-		Clients:  true,
-		Apps:     true,
-		LocalDNS: true,
-		Settings: true,
+func parseTransferInclude(raw string) (store.ExportOptions, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return store.ExportOptions{
+			Lists:    true,
+			Rules:    true,
+			Clients:  true,
+			Apps:     true,
+			LocalDNS: true,
+			Settings: true,
+			SSO:      true,
+		}, nil
 	}
-	if inc := strings.TrimSpace(r.URL.Query().Get("include")); inc != "" {
-		opts = store.ExportOptions{}
-		for _, p := range strings.Split(inc, ",") {
-			switch strings.ToLower(strings.TrimSpace(p)) {
-			case "":
-			case "lists":
-				opts.Lists = true
-			case "rules":
-				opts.Rules = true
-			case "clients":
-				opts.Clients = true
-			case "apps":
-				opts.Apps = true
-			case "local_dns":
-				opts.LocalDNS = true
-			case "settings":
-				opts.Settings = true
-			default:
-				fail(w, 400, errors.New("include may contain lists, rules, clients, apps, local_dns, and settings"))
-				return
+	var opts store.ExportOptions
+	for _, p := range strings.Split(raw, ",") {
+		switch strings.ToLower(strings.TrimSpace(p)) {
+		case "":
+		case "lists":
+			opts.Lists = true
+		case "rules":
+			opts.Rules = true
+		case "clients":
+			opts.Clients = true
+		case "apps":
+			opts.Apps = true
+		case "local_dns":
+			opts.LocalDNS = true
+		case "settings":
+			opts.Settings = true
+		case "sso":
+			opts.SSO = true
+		default:
+			return store.ExportOptions{}, errors.New("include may contain lists, rules, clients, apps, local_dns, settings, and sso")
+		}
+	}
+	return opts, nil
+}
+
+func filterExportSections(in store.Export, opts store.ExportOptions) store.Export {
+	if !opts.Lists {
+		in.Lists = nil
+		in.Categories = nil
+	}
+	if !opts.Rules {
+		in.Rules = nil
+	}
+	if !opts.Clients {
+		in.Groups = nil
+		in.Schedules = nil
+	}
+	if !opts.Apps {
+		in.Services = nil
+		in.SafeSearch = nil
+	}
+	if !opts.LocalDNS {
+		in.LocalDNS = nil
+	}
+	if !opts.Settings {
+		in.Upstreams = nil
+		in.RetainDays = nil
+		in.EncryptedDNS = nil
+		in.AlertWebhooks = nil
+	}
+	if !opts.SSO {
+		in.SSO = nil
+	}
+	// When Clients is unselected, keep only clients referenced by selected rules/categories/apps
+	// so per-client policies can still resolve cleanly without importing unrelated clients.
+	if !opts.Clients && len(in.Clients) > 0 {
+		referenced := map[string]bool{}
+		for _, c := range in.Categories {
+			for _, id := range c.Clients {
+				referenced[id] = true
 			}
 		}
+		for _, r := range in.Rules {
+			for _, id := range r.Clients {
+				referenced[id] = true
+			}
+		}
+		for _, p := range in.Services {
+			for _, id := range p.ClientIDs {
+				referenced[id] = true
+			}
+		}
+		for _, p := range in.SafeSearch {
+			for _, id := range p.ClientIDs {
+				referenced[id] = true
+			}
+		}
+		if len(referenced) == 0 {
+			in.Clients = nil
+		} else {
+			kept := make([]store.ExportClient, 0, len(referenced))
+			for _, c := range in.Clients {
+				if referenced[c.ID] {
+					kept = append(kept, c)
+				}
+			}
+			in.Clients = kept
+		}
+	}
+	return in
+}
+
+// GET /api/export[?include=lists,rules,clients,apps,local_dns,settings,sso] (admin)
+// Returns a downloadable JSON backup document. Never contains API tokens, client tokens,
+// TLS private keys, webhook bearer tokens, OIDC client secrets, license keys, or query logs.
+func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
+	opts, err := parseTransferInclude(r.URL.Query().Get("include"))
+	if err != nil {
+		fail(w, 400, err)
+		return
 	}
 	ex, err := s.Store.ExportWithOptions(opts)
 	if status(w, err) {
@@ -94,9 +173,15 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 	_ = enc.Encode(ex)
 }
 
-// POST /api/import[?dry_run=1] (admin) body: a BlockerD backup document (v1 or v2).
+// POST /api/import[?dry_run=1&include=lists,rules,clients,apps,local_dns,settings,sso] (admin)
+// body: a BlockerD backup document (v1 or v2).
 // Merges cleanly: nothing is removed or disabled. dry_run=1 previews all changes without modifying state.
 func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
+	opts, err := parseTransferInclude(r.URL.Query().Get("include"))
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
 	var in store.Export
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
 		fail(w, 400, fmt.Errorf("not valid JSON: %w", err))
@@ -110,6 +195,7 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, fmt.Errorf("export version %d is newer than this server understands (%d)", in.Version, store.ExportVersion))
 		return
 	}
+	in = filterExportSections(in, opts)
 	dry := r.URL.Query().Get("dry_run") == "1"
 	res, err := s.Store.Import(in, dry, func(raw string) (string, error) {
 		n, _, _, err := blocklist.ParseRule(raw)
@@ -130,6 +216,13 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	if in.Upstreams != nil || in.RetainDays != nil || len(in.EncryptedDNS) > 0 || len(in.AlertWebhooks) > 0 {
 		sres, warns := s.applySettingsBackup(in, dry)
 		res.Settings = sres
+		res.Warnings = append(res.Warnings, warns...)
+	}
+
+	// Apply Admin Portal SSO configuration if present
+	if in.SSO != nil {
+		ssoRes, warns := s.applySSOBackup(in.SSO, dry)
+		res.SSO = ssoRes
 		res.Warnings = append(res.Warnings, warns...)
 	}
 
@@ -316,6 +409,40 @@ func (s *Server) applySettingsBackup(in store.Export, dry bool) (*store.Settings
 		}
 	}
 
+	return out, warns
+}
+
+func (s *Server) applySSOBackup(in *store.SSOConfig, dry bool) (*store.SSOImportResult, []string) {
+	cfg := *in
+	cfg.Provider = strings.ToLower(strings.TrimSpace(cfg.Provider))
+	if cfg.Provider != "" && cfg.Provider != "oidc" && cfg.Provider != "saml" {
+		return nil, []string{fmt.Sprintf("Skipped SSO settings: unknown provider %q", cfg.Provider)}
+	}
+	var warns []string
+	cur, _ := s.Store.SSOConfig()
+
+	if cfg.Provider == "oidc" && strings.TrimSpace(cfg.OIDCClientSecret) == "" {
+		sameClient := cur.OIDCClientSecret != "" &&
+			(cur.OIDCIssuer == "" || strings.EqualFold(strings.TrimRight(cur.OIDCIssuer, "/"), strings.TrimRight(strings.TrimSpace(cfg.OIDCIssuer), "/"))) &&
+			(cur.OIDCClientID == "" || strings.TrimSpace(cur.OIDCClientID) == "" || cur.OIDCClientID == strings.TrimSpace(cfg.OIDCClientID))
+		if sameClient {
+			cfg.OIDCClientSecret = cur.OIDCClientSecret
+		} else {
+			warns = append(warns, "OIDC client secret is stripped from backups for security — re-enter it under Settings → SSO & Portal Access if your IdP requires a confidential client secret.")
+		}
+	}
+
+	out := &store.SSOImportResult{
+		Updated:  true,
+		Provider: cfg.Provider,
+		Enabled:  cfg.Enabled,
+	}
+	if !dry {
+		if err := s.Store.SetSSOConfig(cfg); err != nil {
+			out.Updated = false
+			warns = append(warns, "Could not save SSO settings: "+err.Error())
+		}
+	}
 	return out, warns
 }
 

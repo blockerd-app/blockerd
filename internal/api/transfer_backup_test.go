@@ -144,6 +144,25 @@ func TestFullBackupExportAndRestore(t *testing.T) {
 		t.Fatalf("Create webhook: %v", err)
 	}
 
+	// 6. Admin Portal SSO settings (with OIDC client secret that must NOT be exported!)
+	if err := src.Store.SetSSOConfig(store.SSOConfig{
+		Enabled:          true,
+		Provider:         "oidc",
+		ProviderName:     "Okta",
+		BaseURL:          "https://dns.example.com",
+		AllowTokenLogin:  true,
+		SessionHours:     24,
+		OIDCIssuer:       "https://dev-123.okta.com/oauth2/default",
+		OIDCClientID:     "okta-client-id-123",
+		OIDCClientSecret: "super-secret-oidc-key",
+		OIDCScopes:       "openid profile email groups",
+		OIDCGroupsClaim:  "groups",
+		AdminGroups:      []string{"DNS-Admins"},
+		ReadOnlyGroups:   []string{"DNS-Auditors"},
+	}); err != nil {
+		t.Fatalf("SetSSOConfig: %v", err)
+	}
+
 	// Export everything from source server
 	hSrc := src.Handler()
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/export", nil)
@@ -155,6 +174,9 @@ func TestFullBackupExportAndRestore(t *testing.T) {
 	exportedBytes := rec.Body.Bytes()
 	if bytes.Contains(exportedBytes, []byte("super-secret-token")) {
 		t.Fatal("webhook auth token leaked into exported backup JSON")
+	}
+	if bytes.Contains(exportedBytes, []byte("super-secret-oidc-key")) {
+		t.Fatal("OIDC client secret leaked into exported backup JSON")
 	}
 
 	// Restore into a brand-new empty destination server
@@ -175,7 +197,8 @@ func TestFullBackupExportAndRestore(t *testing.T) {
 	if !dryRes.DryRun || dryRes.Groups == nil || dryRes.Groups.Added != 1 || dryRes.Schedules == nil || dryRes.Schedules.Added != 1 ||
 		dryRes.Apps == nil || dryRes.Apps.ServicesAdded != 1 || dryRes.Apps.SafeSearchAdded != 1 ||
 		dryRes.LocalDNS == nil || dryRes.LocalDNS.RecordsAdded != 1 || dryRes.LocalDNS.RulesAdded != 1 ||
-		dryRes.Settings == nil || !dryRes.Settings.UpstreamsUpdated || !dryRes.Settings.RetainDaysUpdated || dryRes.Settings.WebhooksAdded != 1 {
+		dryRes.Settings == nil || !dryRes.Settings.UpstreamsUpdated || !dryRes.Settings.RetainDaysUpdated || dryRes.Settings.WebhooksAdded != 1 ||
+		dryRes.SSO == nil || !dryRes.SSO.Updated || dryRes.SSO.Provider != "oidc" || !dryRes.SSO.Enabled {
 		t.Fatalf("unexpected dry-run summary: %+v", dryRes)
 	}
 
@@ -219,5 +242,124 @@ func TestFullBackupExportAndRestore(t *testing.T) {
 	}
 	if hooks, _ := dst.Alerts.List(); len(hooks) != 1 || hooks[0].Name != "Ops ntfy" {
 		t.Fatalf("restored webhooks = %+v", hooks)
+	}
+	ssoCfg, err := dst.Store.SSOConfig()
+	if err != nil {
+		t.Fatalf("SSOConfig: %v", err)
+	}
+	if !ssoCfg.Enabled || ssoCfg.Provider != "oidc" || ssoCfg.ProviderName != "Okta" ||
+		ssoCfg.OIDCIssuer != "https://dev-123.okta.com/oauth2/default" || ssoCfg.OIDCClientID != "okta-client-id-123" ||
+		ssoCfg.OIDCClientSecret != "" || len(ssoCfg.AdminGroups) != 1 || ssoCfg.AdminGroups[0] != "DNS-Admins" {
+		t.Fatalf("restored sso config = %+v", ssoCfg)
+	}
+
+	// Re-importing the same backup onto a server that already has an OIDC client secret must preserve it.
+	ssoCfg.OIDCClientSecret = "existing-live-secret"
+	if err := dst.Store.SetSSOConfig(ssoCfg); err != nil {
+		t.Fatalf("SetSSOConfig live secret: %v", err)
+	}
+	reReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/import?include=sso", bytes.NewReader(exportedBytes))
+	reRec := httptest.NewRecorder()
+	hDst.ServeHTTP(reRec, reReq)
+	if reRec.Code != 200 {
+		t.Fatalf("re-import sso status=%d body=%s", reRec.Code, reRec.Body.String())
+	}
+	afterSSO, _ := dst.Store.SSOConfig()
+	if afterSSO.OIDCClientSecret != "existing-live-secret" {
+		t.Fatalf("expected existing OIDC client secret to be preserved, got %q", afterSSO.OIDCClientSecret)
+	}
+}
+
+func TestSelectiveBackupImport(t *testing.T) {
+	src := newBackupTestServer(t)
+
+	if err := src.Store.AddList("https://example.com/list.txt"); err != nil {
+		t.Fatalf("AddList: %v", err)
+	}
+	if _, err := src.Store.UpsertRule("blockme.example.com", "deny", true, nil); err != nil {
+		t.Fatalf("UpsertRule: %v", err)
+	}
+	cli, err := src.Store.CreateClient("Unused Device", []string{"10.0.2.88"})
+	if err != nil {
+		t.Fatalf("CreateClient: %v", err)
+	}
+	if _, err := src.Store.CreateClientGroup(store.ClientGroup{
+		Name:    "Family",
+		Color:   "sage",
+		Clients: []string{cli.ID},
+	}); err != nil {
+		t.Fatalf("CreateClientGroup: %v", err)
+	}
+	if _, err := src.LocalDNS.AddRecord(localdns.Record{Name: "box.lan", Type: "A", Value: "10.0.2.90"}); err != nil {
+		t.Fatalf("AddRecord: %v", err)
+	}
+	if err := src.Store.SetRetainDays(45); err != nil {
+		t.Fatalf("SetRetainDays: %v", err)
+	}
+	if err := src.Store.SetSSOConfig(store.SSOConfig{
+		Enabled:         true,
+		Provider:        "saml",
+		ProviderName:    "Entra ID",
+		SAMLIdPEntityID: "https://sts.windows.net/tenant/",
+		SAMLIdPSSOURL:   "https://login.microsoftonline.com/tenant/saml2",
+		AdminGroups:     []string{"Admins"},
+	}); err != nil {
+		t.Fatalf("SetSSOConfig: %v", err)
+	}
+
+	// Export full backup
+	expReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/export", nil)
+	expRec := httptest.NewRecorder()
+	src.Handler().ServeHTTP(expRec, expReq)
+	if expRec.Code != 200 {
+		t.Fatalf("export status=%d body=%s", expRec.Code, expRec.Body.String())
+	}
+	backup := expRec.Body.Bytes()
+
+	// Import ONLY rules and sso into fresh destination
+	dst := newBackupTestServer(t)
+	impReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/import?include=rules,sso", bytes.NewReader(backup))
+	impRec := httptest.NewRecorder()
+	dst.Handler().ServeHTTP(impRec, impReq)
+	if impRec.Code != 200 {
+		t.Fatalf("selective import status=%d body=%s", impRec.Code, impRec.Body.String())
+	}
+	var res store.ImportResult
+	if err := json.Unmarshal(impRec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("decode selective import result: %v", err)
+	}
+	if res.Rules.Added != 1 {
+		t.Fatalf("expected 1 rule added, got %+v", res.Rules)
+	}
+	if res.SSO == nil || !res.SSO.Updated || res.SSO.Provider != "saml" {
+		t.Fatalf("expected SSO updated, got %+v", res.SSO)
+	}
+	if res.Lists.Added != 0 || res.Clients.Created != 0 || res.Groups != nil || res.LocalDNS != nil || res.Settings != nil {
+		t.Fatalf("unselected sections should not be imported: %+v", res)
+	}
+
+	// Verify unselected sections were NOT mutated in store
+	if ls, _ := dst.Store.UserLists(); func() bool {
+		for _, l := range ls {
+			if l.URL == "https://example.com/list.txt" {
+				return true
+			}
+		}
+		return false
+	}() {
+		t.Fatalf("unselected list was imported: %+v", ls)
+	}
+	if grps, _ := dst.Store.ClientGroups(); len(grps) != 0 {
+		t.Fatalf("expected 0 groups, got %+v", grps)
+	}
+	if recs := dst.LocalDNS.Records(); len(recs) != 0 {
+		t.Fatalf("expected 0 local dns records, got %+v", recs)
+	}
+	if days := dst.Store.RetainDays(30); days != 30 {
+		t.Fatalf("expected retain_days unchanged (30), got %d", days)
+	}
+	ssoCfg, _ := dst.Store.SSOConfig()
+	if !ssoCfg.Enabled || ssoCfg.Provider != "saml" || ssoCfg.ProviderName != "Entra ID" {
+		t.Fatalf("expected SAML SSO restored, got %+v", ssoCfg)
 	}
 }

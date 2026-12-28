@@ -49,10 +49,11 @@ type ExportOptions struct {
 	Apps     bool // 1-click app/service blocks + SafeSearch / YouTube Restricted Mode
 	LocalDNS bool // custom Local DNS records + conditional forwarding rules + mDNS/LAN config
 	Settings bool // upstream DNS, log retention, Encrypted DNS (no private key), Alert Webhooks (no tokens)
+	SSO      bool // Admin Portal SSO settings (OIDC / SAML 2.0, without OIDC client secret)
 }
 
 // Export is the portable backup document. It never contains API tokens, client tokens,
-// TLS private keys, webhook auth tokens, license keys, or query logs.
+// TLS private keys, webhook auth tokens, OIDC client secrets, license keys, or query logs.
 type Export struct {
 	Format        string             `json:"format"`
 	Version       int                `json:"version"`
@@ -71,6 +72,7 @@ type Export struct {
 	RetainDays    *int               `json:"retain_days,omitempty"`
 	EncryptedDNS  json.RawMessage    `json:"encrypted_dns,omitempty"`
 	AlertWebhooks json.RawMessage    `json:"alert_webhooks,omitempty"`
+	SSO           *SSOConfig         `json:"sso,omitempty"`
 }
 
 func (s *Store) Export(lists, rules bool) (Export, error) {
@@ -196,7 +198,27 @@ func (s *Store) ExportWithOptions(opts ExportOptions) (Export, error) {
 			}
 		}
 	}
+	if opts.SSO {
+		if rawSSO, err := s.Setting("sso_config"); err == nil && strings.TrimSpace(rawSSO) != "" {
+			if cfg, err := s.SSOConfig(); err == nil && ssoConfigured(cfg) {
+				cfg.OIDCClientSecret = "" // never export OIDC client secret
+				ex.SSO = &cfg
+			}
+		}
+	}
 	return ex, nil
+}
+
+func ssoConfigured(cfg SSOConfig) bool {
+	return cfg.Enabled ||
+		strings.TrimSpace(cfg.Provider) != "" ||
+		strings.TrimSpace(cfg.OIDCIssuer) != "" ||
+		strings.TrimSpace(cfg.OIDCClientID) != "" ||
+		strings.TrimSpace(cfg.SAMLIdPEntityID) != "" ||
+		strings.TrimSpace(cfg.SAMLIdPSSOURL) != "" ||
+		strings.TrimSpace(cfg.SAMLIdPMetadataURL) != "" ||
+		len(cfg.AdminGroups) > 0 ||
+		len(cfg.ReadOnlyGroups) > 0
 }
 
 type ListsResult struct {
@@ -243,17 +265,23 @@ type SettingsImportResult struct {
 	WebhooksAdded       int  `json:"webhooks_added"`
 	WebhooksExisting    int  `json:"webhooks_existing"`
 }
+type SSOImportResult struct {
+	Updated  bool   `json:"updated"`
+	Provider string `json:"provider,omitempty"`
+	Enabled  bool   `json:"enabled"`
+}
 type ImportResult struct {
-	DryRun    bool                  `json:"dry_run"`
-	Lists     ListsResult           `json:"lists"`
-	Rules     RulesResult           `json:"rules"`
-	Clients   ClientsResult         `json:"clients"`
-	Groups    *GroupsImportResult   `json:"groups,omitempty"`
+	DryRun    bool                   `json:"dry_run"`
+	Lists     ListsResult            `json:"lists"`
+	Rules     RulesResult            `json:"rules"`
+	Clients   ClientsResult          `json:"clients"`
+	Groups    *GroupsImportResult    `json:"groups,omitempty"`
 	Schedules *SchedulesImportResult `json:"schedules,omitempty"`
-	Apps      *AppsImportResult     `json:"apps,omitempty"`
-	LocalDNS  *LocalDNSBackupResult `json:"local_dns,omitempty"`
-	Settings  *SettingsImportResult `json:"settings,omitempty"`
-	Warnings  []string              `json:"warnings,omitempty"`
+	Apps      *AppsImportResult      `json:"apps,omitempty"`
+	LocalDNS  *LocalDNSBackupResult  `json:"local_dns,omitempty"`
+	Settings  *SettingsImportResult  `json:"settings,omitempty"`
+	SSO       *SSOImportResult       `json:"sso,omitempty"`
+	Warnings  []string               `json:"warnings,omitempty"`
 }
 
 func okID(id string) bool {

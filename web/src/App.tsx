@@ -711,6 +711,7 @@ export default function App() {
               license={lic.data}
               proAvailable={proAvailable}
               readOnly={readOnly}
+              isClient={me.data?.role === 'client'}
               onOpenUpgrade={() => setShowLicenseModal(true)}
             />
           )}
