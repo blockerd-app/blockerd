@@ -3004,6 +3004,68 @@ input.small {
   padding: 0 4px;
 }
 
+.upstream-server-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-inner);
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+}
+
+.upstream-server-note-icon {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.upstream-server-note-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.upstream-server-note-body strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.upstream-server-note-body p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.upstream-server-note-body code {
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-secondary);
+}
+
+.upstream-server-note-btn {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+@media (max-width: 640px) {
+  .upstream-server-note {
+    flex-direction: column;
+  }
+  .upstream-server-note-btn {
+    align-self: flex-start;
+  }
+}
+
 /* Embedded SpeedPulse glass themes (used by Windows/Linux Wails Dashboard iframe) */
 :root[data-embed-theme] {
   --bg: transparent;

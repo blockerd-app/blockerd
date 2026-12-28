@@ -741,7 +741,9 @@ export default function App() {
             <DomainDebugger standalone={standalone} readOnly={readOnly} admin={admin} />
           )}
 
-          {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && <Upstreams />}
+          {tab === 'Settings' && activeSettingsSub === 'Upstream DNS' && (
+            <Upstreams serverMode={!standalone} onNavigate={handleNavigate} />
+          )}
           {tab === 'Settings' && activeSettingsSub === 'Local DNS' && <LocalDNS readOnly={readOnly} />}
           {tab === 'Settings' && activeSettingsSub === 'Encrypted DNS' && (
             <EncryptedDNS readOnly={readOnly} />

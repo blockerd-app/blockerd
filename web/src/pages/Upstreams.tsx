@@ -4,9 +4,11 @@ import { api, UpstreamsConfig } from "../api";
 import { useToast } from "../components/Toast";
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   Check,
   GripVertical,
+  Info,
   Lock,
   Pencil,
   Plus,
@@ -33,7 +35,12 @@ function sameList(a: string[], b: string[]) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-export default function Upstreams() {
+interface UpstreamsProps {
+  serverMode?: boolean;
+  onNavigate?: (tab: string) => void;
+}
+
+export default function Upstreams({ serverMode = false, onNavigate }: UpstreamsProps = {}) {
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -384,14 +391,43 @@ export default function Upstreams() {
           </div>
           <span className="badge badge-neutral">
             <Lock size={11} />
-            Read-only
+            {serverMode && !system.length ? "Disabled in Server mode" : "Read-only"}
           </span>
         </div>
 
         {!system.length ? (
-          <p className="empty" style={{ margin: 0 }}>
-            No OS system DNS resolvers detected.
-          </p>
+          serverMode ? (
+            <div className="upstream-server-note">
+              <div className="upstream-server-note-icon">
+                <Info size={16} />
+              </div>
+              <div className="upstream-server-note-body">
+                <strong>Disabled in Server mode to prevent DNS forwarding loops</strong>
+                <p>
+                  On a LAN DNS server, the host&apos;s OS resolvers (<code>/etc/resolv.conf</code>)
+                  often include your router or BlockerD itself. Automatic fallback to OS resolvers
+                  is disabled so queries never loop. Use{" "}
+                  <strong>Custom Upstream DNS Servers</strong> above for internet resolution, or
+                  configure <strong>Local DNS → Conditional Forwarding</strong> for internal/LAN
+                  domains.
+                </p>
+              </div>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm upstream-server-note-btn"
+                  onClick={() => onNavigate("Local DNS")}
+                >
+                  <span>Local DNS</span>
+                  <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="empty" style={{ margin: 0 }}>
+              No OS system DNS resolvers detected.
+            </p>
+          )
         ) : (
           <div className="upstream-list">
             {system.map((addr, idx) => (
