@@ -15,7 +15,7 @@ esac
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     systemctl disable --now blockerd.service >/dev/null 2>&1 || true
 fi
-pkill -x blocker-client >/dev/null 2>&1 || true
+pkill -x blockerd-client >/dev/null 2>&1 || true
 pkill -x blockerd >/dev/null 2>&1 || true
 
 if command -v nft >/dev/null 2>&1; then

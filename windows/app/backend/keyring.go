@@ -4,7 +4,7 @@ import "github.com/zalando/go-keyring"
 
 // Secret storage: Windows Credential Manager / Linux Secret Service, selected
 // automatically by go-keyring per OS. Port of Net.swift's Keychain enum.
-const keyringService = "dev.blocker.client"
+const keyringService = "app.blockerd.client"
 
 // GetToken returns the stored admin token for a server id, or "" if none.
 func GetToken(account string) string {

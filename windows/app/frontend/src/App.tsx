@@ -41,16 +41,23 @@ function AppShell() {
         </div>
         <div className="loading-container">
           <div className="loading-spinner" />
-          <p className="muted">Starting Blocker…</p>
+          <p className="muted">Starting BlockerD…</p>
         </div>
       </div>
     );
   }
 
-  const healthy = state.link === "ready" && state.blocking?.enabled === true;
+  const healthy = state.healthy === true;
   const server = state.known?.find((s) => s.id === state.selectedID);
   const rulesCount = state.rules?.length ?? 0;
   const serversCount = state.known?.length ?? 0;
+  const statusLabel = healthy
+    ? "Protected"
+    : state.link === "ready"
+      ? !state.dnsOn
+        ? "DNS Off"
+        : "Paused"
+      : "Offline";
 
   const badgeFor = (id: Section): number | null => {
     if (id === "rules" && rulesCount > 0) return rulesCount;
@@ -74,10 +81,10 @@ function AppShell() {
               <Shield size={20} />
             </div>
             <div className="sidebar-brand-text">
-              <div className="brand-name">Blocker</div>
+              <div className="brand-name">BlockerD</div>
               <div className="sidebar-status">
                 <span className={`pulse-dot ${healthy ? "active" : "paused"}`} />
-                <span>{healthy ? "Protected" : state.link === "ready" ? "Paused" : "Offline"}</span>
+                <span>{statusLabel}</span>
               </div>
             </div>
           </div>
@@ -129,7 +136,9 @@ function AppShell() {
 
         {/* Main Content Area */}
         <main className={`main-pane ${section === "dashboard" ? "main-pane-dashboard" : ""}`}>
-          {section === "protection" && <Protection state={state} />}
+          {section === "protection" && (
+            <Protection state={state} onGoServers={() => setSection("servers")} />
+          )}
           {section === "dashboard" && (
             <Dashboard
               state={state}

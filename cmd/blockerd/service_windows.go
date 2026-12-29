@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -67,12 +68,12 @@ func installService(exe string) error {
 		return fmt.Errorf("service %q already installed", windowsServiceName)
 	}
 
-	configPath := filepath.Join(os.Getenv("ProgramData"), "Blocker", "config.json")
+	configPath := filepath.Join(os.Getenv("ProgramData"), "BlockerD", "config.json")
 	args := []string{"-config", configPath}
 
 	s, err := m.CreateService(windowsServiceName, exe, mgr.Config{
-		DisplayName: "Blocker DNS Filter",
-		Description: "Blocker DNS filtering and ad-blocking service",
+		DisplayName: "BlockerD DNS Filter",
+		Description: "BlockerD DNS filtering and ad-blocking service",
 		StartType:   mgr.StartAutomatic,
 	}, args...)
 	if err != nil {
@@ -168,11 +169,20 @@ func (windowsService) Execute(args []string, r <-chan svc.ChangeRequest, s chan<
 }
 
 func runWindowsService() {
+	logDir := filepath.Join(os.Getenv("ProgramData"), "BlockerD")
+	_ = os.MkdirAll(logDir, 0o755)
+	if f, err := os.OpenFile(filepath.Join(logDir, "blockerd.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		defer f.Close()
+		log.SetOutput(f)
+		os.Stderr = f
+		os.Stdout = f
+	}
 	lg, err := eventlog.Open(windowsServiceName)
 	if err == nil {
 		defer lg.Close()
 	}
 	if err := svc.Run(windowsServiceName, windowsService{}); err != nil {
+		log.Printf("windows service failed: %v", err)
 		if lg != nil {
 			_ = lg.Error(1, fmt.Sprintf("service failed: %v", err))
 		}

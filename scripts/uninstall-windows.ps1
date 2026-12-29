@@ -1,9 +1,9 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Uninstalls Blocker on Windows and restores system DNS & firewall defaults.
+    Uninstalls BlockerD on Windows and restores system DNS & firewall defaults.
 .PARAMETER Purge
-    Also deletes saved rules, categories, database, and config in C:\ProgramData\Blocker.
+    Also deletes saved rules, categories, database, and config in C:\ProgramData\BlockerD.
 .PARAMETER RestoreOnly
     Reverts the Windows Service, DNS settings, and firewall rules while keeping installed binaries and data.
 #>
@@ -13,12 +13,12 @@ param(
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
-$dataDir = Join-Path $env:ProgramData 'Blocker'
+$dataDir = Join-Path $env:ProgramData 'BlockerD'
 
-Write-Host "=== BLOCKER WINDOWS UNINSTALLER ===" -ForegroundColor Cyan
+Write-Host "=== BLOCKERD WINDOWS UNINSTALLER ===" -ForegroundColor Cyan
 
 # 1. Stop client app & blockerd Windows Service
-Get-Process -Name 'blocker-client' | Stop-Process -Force
+Get-Process -Name 'blockerd-client' | Stop-Process -Force
 if (Get-Service -Name 'blockerd') {
     Write-Host "Stopping and removing blockerd Windows Service..."
     Stop-Service -Name 'blockerd' -Force
@@ -40,7 +40,7 @@ Clear-DnsClientCache
 Get-NetFirewallRule -DisplayName 'Blocker*' | Remove-NetFirewallRule
 
 if ($RestoreOnly) {
-    Write-Host "`nSystem defaults restored. You can re-enable Blocker anytime from the app." -ForegroundColor Green
+    Write-Host "`nSystem defaults restored. You can re-enable BlockerD anytime from the app." -ForegroundColor Green
     exit 0
 }
 
@@ -52,9 +52,9 @@ if ([System.Diagnostics.EventLog]::SourceExists('blockerd')) {
 }
 
 foreach ($dir in @(
-    (Join-Path $env:ProgramFiles 'Blocker'),
-    (Join-Path ${env:ProgramFiles(x86)} 'Blocker'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\Blocker')
+    (Join-Path $env:ProgramFiles 'BlockerD'),
+    (Join-Path ${env:ProgramFiles(x86)} 'BlockerD'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\BlockerD')
 )) {
     if ($dir -and (Test-Path $dir)) {
         Remove-Item -Path $dir -Recurse -Force
@@ -63,8 +63,8 @@ foreach ($dir in @(
 
 if ($Purge) {
     Remove-Item -Path $dataDir -Recurse -Force
-    Remove-Item -Path (Join-Path $env:APPDATA 'blocker-client') -Recurse -Force
-    Remove-Item -Path (Join-Path $env:APPDATA 'Blocker') -Recurse -Force
+    Remove-Item -Path (Join-Path $env:APPDATA 'blockerd-client') -Recurse -Force
+    Remove-Item -Path (Join-Path $env:APPDATA 'BlockerD') -Recurse -Force
     Write-Host "Deleted $dataDir and client settings." -ForegroundColor Yellow
 } else {
     Write-Host "Data kept in $dataDir (re-run with -Purge to delete)."

@@ -16,8 +16,8 @@ Output packages are written to `build.noindex/linux-server/`:
 
 | Architecture | Debian / Ubuntu | Fedora / RHEL | Universal |
 | --- | --- | --- | --- |
-| **x86_64 (`amd64`)** | `BlockerServer-linux-amd64.deb` | `BlockerServer-linux-amd64.rpm` | `BlockerServer-linux-amd64.tar.gz` |
-| **ARM64 (`arm64`)** | `BlockerServer-linux-arm64.deb` | `BlockerServer-linux-arm64.rpm` | `BlockerServer-linux-arm64.tar.gz` |
+| **x86_64 (`amd64`)** | `BlockerD-Server-linux-amd64.deb` | `BlockerD-Server-linux-amd64.rpm` | `BlockerD-Server-linux-amd64.tar.gz` |
+| **ARM64 (`arm64`)** | `BlockerD-Server-linux-arm64.deb` | `BlockerD-Server-linux-arm64.rpm` | `BlockerD-Server-linux-arm64.tar.gz` |
 
 To build for a single architecture or custom version:
 
@@ -31,7 +31,7 @@ VERSION=1.0.0 ARCHES="amd64" ./scripts/package-linux-server.sh
 
 ```bash
 # Replace amd64 with arm64 (e.g. Raspberry Pi) or .deb with .rpm / .tar.gz as needed
-scp build.noindex/linux-server/BlockerServer-linux-amd64.deb user@<SERVER_IP>:/tmp/
+scp build.noindex/linux-server/BlockerD-Server-linux-amd64.deb user@<SERVER_IP>:/tmp/
 ```
 
 ---
@@ -42,19 +42,21 @@ SSH into the server (`ssh user@<SERVER_IP>`) and run the command for your distri
 
 ### Ubuntu / Debian
 ```bash
-sudo apt install -y /tmp/BlockerServer-linux-amd64.deb
+sudo apt install -y /tmp/BlockerD-Server-linux-amd64.deb
 ```
 
 ### Fedora / Rocky / RHEL
 ```bash
-sudo dnf install -y /tmp/BlockerServer-linux-amd64.rpm
+sudo dnf install -y /tmp/BlockerD-Server-linux-amd64.rpm
 ```
 
-### Arch / Other Linux (`.tar.gz`)
+### Arch / CachyOS / Other Linux (`.tar.gz`)
 ```bash
-tar -xzf /tmp/BlockerServer-linux-amd64.tar.gz -C /tmp
-sudo /tmp/blocker-server-*/install.sh
+tar -xzf /tmp/BlockerD-Server-linux-amd64.tar.gz -C /tmp
+sudo /tmp/blockerd-server-*/install.sh
 ```
+
+> **Linux Desktop App (`BlockerD-Installer-linux-amd64.*`):** The desktop GUI (`blockerd-client`) requires **GTK4** and **WebKitGTK 6.0** (`libwebkitgtk-6.0.so.4`), plus `nftables` and `polkit` for DNS routing. The `.deb` and `.rpm` packages declare these dependencies automatically, and the `.tar.gz` `install.sh` installs them via `pacman` / `apt-get` / `dnf` (e.g. `sudo pacman -S --needed gtk4 webkitgtk-6.0 nftables polkit` on Arch/CachyOS). On Wayland/Hyprland GPUs where WebKitGTK renders blank, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1 blockerd-client`.
 
 ### What the Installer Sets Up
 - Binary: `/usr/local/bin/blockerd`

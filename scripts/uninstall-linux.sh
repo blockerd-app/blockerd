@@ -13,10 +13,10 @@ for arg in "$@"; do
     esac
 done
 
-echo "=== BLOCKER LINUX UNINSTALLER ==="
+echo "=== BLOCKERD LINUX UNINSTALLER ==="
 
 # 1. Stop desktop client & systemd service
-pkill -x blocker-client 2>/dev/null || true
+pkill -x blockerd-client 2>/dev/null || true
 systemctl disable --now blockerd 2>/dev/null || true
 rm -f /etc/systemd/system/blockerd.service
 systemctl daemon-reload 2>/dev/null || true
@@ -62,13 +62,14 @@ command -v nscd >/dev/null 2>&1 && nscd -i hosts 2>/dev/null || true
 
 if [ "$RESTORE_ONLY" -eq 1 ]; then
     echo
-    echo "System defaults restored. Re-enable Blocker anytime from the desktop app or systemd."
+    echo "System defaults restored. Re-enable BlockerD anytime from the desktop app or systemd."
     exit 0
 fi
 
 # 4. Remove installed binaries, desktop entry, and logs
-rm -f /usr/local/bin/blockerd /usr/local/bin/blocker-client \
-      /usr/share/applications/blocker.desktop \
+rm -f /usr/local/bin/blockerd /usr/local/bin/blockerd-client \
+      /usr/share/applications/blockerd.desktop \
+      /usr/share/icons/hicolor/256x256/apps/blockerd.png \
       /var/log/blockerd.log
 
 if [ "$PURGE" -eq 1 ]; then

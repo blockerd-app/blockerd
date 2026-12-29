@@ -87,12 +87,12 @@ export default function Settings({ state }: { state: AppState }) {
       ? "warning"
       : "allow";
   const serviceDescription = !serviceRunning
-    ? "Not running. Start it to use Blocker on this device."
+    ? "Not running. Start it to use BlockerD on this device."
     : state.localNet == null
       ? "Running, but its network status could not be read."
       : isWindows
-        ? `Running (system DNS: ${state.localNet.sysdns ? "Blocker" : "unchanged"})`
-        : `Running (${state.localNet.pf_active ? `${firewallLabel} redirect 53 → ${state.localNet.pf_port}` : `${firewallLabel} redirect off`}, system DNS: ${state.localNet.sysdns ? "Blocker" : "unchanged"})`;
+        ? `Running (system DNS: ${state.localNet.sysdns ? "BlockerD" : "unchanged"})`
+        : `Running (${state.localNet.pf_active ? `${firewallLabel} redirect 53 → ${state.localNet.pf_port}` : `${firewallLabel} redirect off`}, system DNS: ${state.localNet.sysdns ? "BlockerD" : "unchanged"})`;
 
   const netChanged =
     state.localNet != null &&
@@ -185,7 +185,7 @@ export default function Settings({ state }: { state: AppState }) {
                 <div className="card-header">
                   <h3>
                     <Lock size={15} className="card-title-icon" />
-                    Local Blocker Service
+                    Local BlockerD Service
                   </h3>
                   <StatusDot color={serviceDot} />
                 </div>
@@ -232,7 +232,7 @@ export default function Settings({ state }: { state: AppState }) {
                     <span>
                       Redirect port 53 with {firewallLabel}
                       <span className="switch-row-sub">
-                        Sends DNS sent to 127.0.0.1:53 to Blocker (port{" "}
+                        Sends DNS sent to 127.0.0.1:53 to BlockerD (port{" "}
                         {state.localNet?.pf_port ?? 5300}).
                       </span>
                     </span>
@@ -247,7 +247,7 @@ export default function Settings({ state }: { state: AppState }) {
 
                 <label className="switch-row">
                   <span>
-                    Use Blocker as system DNS
+                    Use BlockerD as system DNS
                     <span className="switch-row-sub">
                       Sets 127.0.0.1 as the DNS server on active network interfaces. Restored when
                       turned off.
@@ -293,6 +293,42 @@ export default function Settings({ state }: { state: AppState }) {
                 </div>
               </div>
             </>
+          ) : state.usingLocalDaemonForward ? (
+            <div className="card">
+              <div className="card-header">
+                <h3>
+                  <ArrowLeftRight size={15} className="card-title-icon" />
+                  Remote DNS Forwarding (Local BlockerD)
+                </h3>
+                <StatusDot color={state.dnsOn ? "allow" : "warning"} />
+              </div>
+              <p className="muted">
+                {state.dnsOn
+                  ? `Forwarding this device's DNS to ${state.localNet?.remote_dns || state.currentRemoteDNSAddr} via your local BlockerD service.`
+                  : `Local BlockerD is running and ready to forward DNS to ${state.currentRemoteDNSAddr || "the selected server"}.`}
+              </p>
+              <hr className="card-divider" />
+              <div className="row row-between row-wrap">
+                <p className="muted" style={{ margin: 0, flex: 1, minWidth: 200 }}>
+                  {state.helperNote || "Uses your local BlockerD daemon to route DNS to the remote server."}
+                </p>
+                {state.dnsOn ? (
+                  <button
+                    className="btn btn-danger-outline btn-sm"
+                    onClick={() => SetDNS(false, false)}
+                  >
+                    Disable forwarding &amp; restore DNS
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => SetDNS(true, false)}
+                  >
+                    Enable forwarding
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="card">
               <div className="card-header">
@@ -310,8 +346,8 @@ export default function Settings({ state }: { state: AppState }) {
                     ? state.helperNote
                     : "The relay listens on 127.0.0.1:53 and forwards to the selected server, using fallback resolvers if it is unreachable."}
                 </p>
-                {state.helper &&
-                  (state.helper.enabled ? (
+                {state.helper ? (
+                  state.helper.enabled ? (
                     <button
                       className="btn btn-danger-outline btn-sm"
                       onClick={() => SetDNS(false, false)}
@@ -325,7 +361,19 @@ export default function Settings({ state }: { state: AppState }) {
                     >
                       Enable relay
                     </button>
-                  ))}
+                  )
+                ) : (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      runAction("Start local service", () =>
+                        InstallLocalService(installDnsPort, 8553),
+                      )
+                    }
+                  >
+                    Start local BlockerD
+                  </button>
+                )}
               </div>
               <hr className="card-divider" />
               <div className="row row-wrap">
@@ -359,7 +407,7 @@ export default function Settings({ state }: { state: AppState }) {
                 <p className="muted" style={{ margin: 0 }}>
                   Reverts all root/administrator changes: stops and removes the {serviceLabel},
                   clears {firewallLabel} rules, and resets network DNS to automatic (DHCP). Keeps
-                  Blocker installed so you can re-enable it anytime via Start service.
+                  BlockerD installed so you can re-enable it anytime via Start service.
                 </p>
               </div>
               <button
@@ -375,10 +423,10 @@ export default function Settings({ state }: { state: AppState }) {
 
             <div className="reset-action-row">
               <div className="reset-action-text">
-                <div className="reset-action-title">Uninstall Blocker Completely</div>
+                <div className="reset-action-title">Uninstall BlockerD Completely</div>
                 <p className="muted" style={{ margin: 0 }}>
                   Reverts every system configuration above and removes installed binaries, logs,
-                  and the Blocker app. Reinstall manually later if needed.
+                  and the BlockerD app. Reinstall manually later if needed.
                 </p>
               </div>
               <button
@@ -398,7 +446,7 @@ export default function Settings({ state }: { state: AppState }) {
               Local Port Discovery
             </h3>
             <p className="muted">
-              Ports to check on localhost for containerized or local Blocker servers.
+              Ports to check on localhost for containerized or local BlockerD servers.
             </p>
             <div className="row" style={{ marginTop: 8 }}>
               <input
@@ -423,9 +471,11 @@ export default function Settings({ state }: { state: AppState }) {
             <div className="row row-between">
               <h3 style={{ margin: 0 }}>
                 <Info size={15} className="card-title-icon" />
-                About Blocker
+                About BlockerD
               </h3>
-              <span className="muted">Version 1.0.0 ({os})</span>
+              <span className="muted">
+                Version {state.appVersion || "dev"} ({os})
+              </span>
             </div>
             <p className="muted" style={{ marginTop: 8 }}>
               High-performance network-wide ad and tracker blocker with embedded DNS proxy and live
@@ -433,6 +483,7 @@ export default function Settings({ state }: { state: AppState }) {
             </p>
             <p className="muted mono-sm" style={{ marginTop: 4 }}>
               Client ID: {state.clientID}
+              {state.localDaemonVersion ? ` · Daemon v${state.localDaemonVersion}` : ""}
             </p>
           </div>
         </div>
@@ -442,7 +493,7 @@ export default function Settings({ state }: { state: AppState }) {
       <Modal
         isOpen={confirmStop}
         onClose={() => setConfirmStop(false)}
-        title="Stop the local Blocker service?"
+        title="Stop the local BlockerD service?"
       >
         <p className="modal-description">
           This removes DNS redirection, restores your DNS settings, and stops the {serviceLabel}.
@@ -471,8 +522,8 @@ export default function Settings({ state }: { state: AppState }) {
         title="Restore System Defaults?"
       >
         <p className="modal-description">
-          This stops and removes Blocker&apos;s {serviceLabel}, clears all {firewallLabel} rules,
-          and resets every active network interface to automatic (DHCP) DNS. Blocker stays
+          This stops and removes BlockerD&apos;s {serviceLabel}, clears all {firewallLabel} rules,
+          and resets every active network interface to automatic (DHCP) DNS. BlockerD stays
           installed so you can re-enable it anytime via Start service.
         </p>
         <div className="modal-actions">
@@ -498,16 +549,16 @@ export default function Settings({ state }: { state: AppState }) {
       <Modal
         isOpen={showUninstall}
         onClose={() => !uninstalling && setShowUninstall(false)}
-        title="Uninstall Blocker"
+        title="Uninstall BlockerD"
       >
         <p className="modal-description">
           Requires administrator privileges to revert all root-level installation changes:
         </p>
         <ul className="uninstall-checklist">
-          <li>Stop and remove Blocker&apos;s {serviceLabel}</li>
+          <li>Stop and remove BlockerD&apos;s {serviceLabel}</li>
           <li>Remove all {firewallLabel} redirect/firewall rules</li>
           <li>Reset all network interfaces to automatic DNS &amp; flush DNS cache</li>
-          <li>Remove installed Blocker binaries, logs, and desktop app files</li>
+          <li>Remove installed BlockerD binaries, logs, and desktop app files</li>
         </ul>
         <label className="switch-row" style={{ paddingTop: 12 }}>
           <span>
@@ -534,7 +585,7 @@ export default function Settings({ state }: { state: AppState }) {
             disabled={uninstalling}
             onClick={async () => {
               setUninstalling(true);
-              const ok = await runAction("Uninstall Blocker", () => UninstallBlocker(purgeData));
+              const ok = await runAction("Uninstall BlockerD", () => UninstallBlocker(purgeData));
               if (!ok) {
                 setUninstalling(false);
                 setShowUninstall(false);

@@ -13,10 +13,18 @@ function readEmbedTheme(): string | null {
   return null;
 }
 
+function isMidnightEmbed(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get("embedTheme") === "midnight";
+  } catch {
+    return false;
+  }
+}
+
 export function useTheme() {
   const [embedTheme, setEmbedTheme] = useState<string | null>(readEmbedTheme);
   const [theme, setTheme] = useState<Theme>(() => {
-    if (readEmbedTheme()) return "dark";
+    if (readEmbedTheme() || isMidnightEmbed()) return "dark";
     const saved = localStorage.getItem("app-theme") as Theme | null;
     if (saved === "light" || saved === "dark") return saved;
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -24,9 +32,14 @@ export function useTheme() {
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.data && e.data.type === "blocker-theme" && EMBED_THEMES.has(e.data.theme)) {
-        setEmbedTheme(e.data.theme);
-        setTheme("dark");
+      if (e.data && e.data.type === "blocker-theme") {
+        if (EMBED_THEMES.has(e.data.theme)) {
+          setEmbedTheme(e.data.theme);
+          setTheme("dark");
+        } else if (e.data.theme === "midnight" || e.data.theme === "") {
+          setEmbedTheme(null);
+          setTheme("dark");
+        }
       }
     };
     window.addEventListener("message", onMessage);

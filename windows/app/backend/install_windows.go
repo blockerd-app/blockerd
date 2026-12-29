@@ -44,7 +44,7 @@ func runElevatedWindows(script string) error {
 	return nil
 }
 
-// InstallLocalService installs blockerd.exe as a Windows Service under %ProgramData%\Blocker,
+// InstallLocalService installs blockerd.exe as a Windows Service under %ProgramData%\BlockerD,
 // seeds config.json on first install, and starts the service under one UAC prompt.
 func InstallLocalService(blockerExecutable string, dnsPort, webPort int) error {
 	return runElevatedWindows(windowsInstallScript(blockerExecutable, dnsPort, webPort))
@@ -73,16 +73,16 @@ func RestoreSystemDefaults() error {
 }
 
 // UninstallBlocker reverts every Administrator change on Windows, deletes installed
-// binaries/logs/eventlog source, optionally purges %ProgramData%\Blocker and client
+// binaries/logs/eventlog source, optionally purges %ProgramData%\BlockerD and client
 // config, and removes the app directory if installed in Program Files / LocalAppData\Programs.
 func UninstallBlocker(purgeData bool) error {
 	appDir := ""
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		low := strings.ToLower(dir)
-		if strings.Contains(low, `\program files\blocker`) ||
-			strings.Contains(low, `\program files (x86)\blocker`) ||
-			strings.Contains(low, `\appdata\local\programs\blocker`) {
+		if strings.Contains(low, `\program files\blockerd`) ||
+			strings.Contains(low, `\program files (x86)\blockerd`) ||
+			strings.Contains(low, `\appdata\local\programs\blockerd`) {
 			appDir = dir
 		}
 	}
@@ -91,8 +91,8 @@ func UninstallBlocker(purgeData bool) error {
 	}
 	if purgeData {
 		if cfgDir, err := os.UserConfigDir(); err == nil {
-			_ = os.RemoveAll(filepath.Join(cfgDir, "blocker-client"))
-			_ = os.RemoveAll(filepath.Join(cfgDir, "Blocker"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "blockerd-client"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "BlockerD"))
 		}
 	}
 	return nil

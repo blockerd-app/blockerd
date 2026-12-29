@@ -4,7 +4,7 @@
 
 **Sub-millisecond, 100% local DNS ad blocker, tracker filter, and network DNS server written in Go.**
 
-BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedded React Web Console, optional native macOS SwiftUI app (`BlockerD.app`), and native Linux/Raspberry Pi packages.
+BlockerD runs as a single zero-dependency Go binary (`blockerd`) with an embedded React Web Console, native desktop apps for **macOS** (`BlockerD.app`), **Windows 10/11**, and **Linux Desktop**, plus headless Linux/Raspberry Pi server packages.
 
 - **Website:** https://blockerd.app
 - **Downloads:** https://downloads.blockerd.app
@@ -93,7 +93,19 @@ Verify DNS filtering:
 dig @127.0.0.1 -p 5300 doubleclick.net
 ```
 
-### 2. Linux / Raspberry Pi Headless Server
+### 2. Desktop Apps (macOS, Windows & Linux)
+
+All desktop apps support both **Standalone Mode** (local `blockerd` background service) and **Remote Server Mode** (auto-discover or connect to a Raspberry Pi / LAN BlockerD server and forward your device's DNS).
+
+- **macOS (14+, Apple Silicon & Intel):** `brew install --cask blockerd-app/tap/blockerd`
+- **Windows (10/11, x64):** Run `BlockerD-Installer-windows-amd64.exe` (or extract `BlockerD-windows-amd64.zip`). Requires WebView2 (pre-installed on Windows 10/11).
+- **Linux Desktop (x64):**
+  - **Ubuntu / Debian:** `sudo apt install ./BlockerD-Installer-linux-amd64.deb` *(automatically pulls `libgtk-4-1` and `libwebkitgtk-6.0-4`)*
+  - **Fedora / RHEL:** `sudo dnf install ./BlockerD-Installer-linux-amd64.rpm` *(automatically pulls `gtk4` and `webkitgtk6.0`)*
+  - **Arch / CachyOS / Other (`.tar.gz`):** Extract `BlockerD-Installer-linux-amd64.tar.gz` and run `sudo ./install.sh` *(automatically installs `gtk4`, `webkitgtk-6.0`, `nftables`, and `polkit` via `pacman` if missing)*.
+  - *Wayland / Hyprland note:* If the WebKitGTK window renders blank on certain GPUs, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1 blockerd-client`.
+
+### 3. Linux / Raspberry Pi Headless Server
 
 ```bash
 # Build .deb, .rpm, and .tar.gz for amd64 & arm64

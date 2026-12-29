@@ -69,23 +69,24 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 }
 
 // RestoreSystemDefaults reverts every root-level Linux configuration: stops &
-// disables blockerd.service, deletes Blocker's nftables table, restores DNS across
+// disables blockerd.service, deletes BlockerD's nftables table, restores DNS across
 // systemd-resolved / NetworkManager / /etc/resolv.conf, and flushes DNS caches.
-// Keeps the app and /var/lib/blocker intact so the user can re-enable via Start service.
+// Keeps the app and /var/lib/blockerd intact so the user can re-enable via Start service.
 func RestoreSystemDefaults() error {
 	return runElevatedLinux(linuxRootCleanupScript(false, false))
 }
 
 // UninstallBlocker reverts every root-level Linux configuration, removes
-// /usr/local/bin/blockerd, logs, desktop entry, optional /var/lib/blocker and
-// user config, and schedules removal of /usr/local/bin/blocker-client if present.
+// /usr/local/bin/blockerd, logs, desktop entry, optional /var/lib/blockerd and
+// user config, and schedules removal of /usr/local/bin/blockerd-client if present.
 func UninstallBlocker(purgeData bool) error {
 	if err := runElevatedLinux(linuxRootCleanupScript(true, purgeData)); err != nil {
 		return err
 	}
 	if purgeData {
 		if cfgDir, err := os.UserConfigDir(); err == nil {
-			_ = os.RemoveAll(filepath.Join(cfgDir, "blocker-client"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "blockerd-client"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "BlockerD"))
 		}
 	}
 	return nil

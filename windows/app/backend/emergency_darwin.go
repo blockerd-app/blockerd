@@ -69,7 +69,8 @@ func UninstallBlocker(purgeData bool) error {
 	}
 	if purgeData {
 		if cfgDir, err := os.UserConfigDir(); err == nil {
-			_ = os.RemoveAll(filepath.Join(cfgDir, "blocker-client"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "blockerd-client"))
+			_ = os.RemoveAll(filepath.Join(cfgDir, "BlockerD"))
 		}
 	}
 	return nil

@@ -1,6 +1,6 @@
 import { useState, useEffect, createContext, createElement, useContext, type ReactNode } from "react";
 
-export type BlockerTheme = "aurora" | "sunset" | "neon" | "graphite";
+export type BlockerTheme = "midnight" | "aurora" | "sunset" | "neon" | "graphite";
 
 export const BLOCKER_THEMES: {
   id: BlockerTheme;
@@ -9,6 +9,13 @@ export const BLOCKER_THEMES: {
   primary: [string, string];
   secondary: [string, string];
 }[] = [
+  {
+    id: "midnight",
+    name: "Midnight Sage",
+    bg: ["#14161f", "#1b1e2b"],
+    primary: ["#d5e4ae", "#c3ccfb"],
+    secondary: ["#c3ccfb", "#d5e4ae"],
+  },
   {
     id: "aurora",
     name: "Aurora",
@@ -47,7 +54,7 @@ type ThemeContextValue = {
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: "aurora",
+  theme: "midnight",
   setTheme: () => {},
 });
 
@@ -55,7 +62,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<BlockerTheme>(() => {
     const saved = localStorage.getItem("blocker-glass-theme");
     if (saved && VALID.has(saved)) return saved as BlockerTheme;
-    return "aurora";
+    return "midnight";
   });
 
   useEffect(() => {

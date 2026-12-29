@@ -32,15 +32,15 @@ jobs:
     needs: version
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Run Go tests
         run: |
@@ -53,26 +53,27 @@ jobs:
         run: .\scripts\package-windows.ps1 -Version "${{ needs.version.outputs.version }}" -Arch amd64
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-installers
+          if-no-files-found: error
           path: |
-            BlockerInstaller-windows-amd64.exe
-            Blocker-windows-amd64.zip
+            BlockerD-Installer-windows-amd64.exe
+            BlockerD-windows-amd64.zip
 
   package-linux:
     needs: version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install Linux Wails / GTK4 / WebKitGTK 6.0 dependencies
         run: |
@@ -91,14 +92,14 @@ jobs:
         run: VERSION="${{ needs.version.outputs.version }}" OUT_DIR="$PWD" ./scripts/package-linux-server.sh
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-installers
           if-no-files-found: error
           path: |
-            BlockerInstaller-linux-amd64.deb
-            BlockerInstaller-linux-amd64.rpm
-            BlockerInstaller-linux-amd64.tar.gz
+            BlockerD-Installer-linux-amd64.deb
+            BlockerD-Installer-linux-amd64.rpm
+            BlockerD-Installer-linux-amd64.tar.gz
             BlockerD-Server-linux-*.deb
             BlockerD-Server-linux-*.rpm
             BlockerD-Server-linux-*.tar.gz
@@ -108,7 +109,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -120,7 +121,7 @@ jobs:
           sha256sum * > SHA256SUMS.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: dist/*

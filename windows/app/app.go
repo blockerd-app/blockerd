@@ -90,6 +90,13 @@ func (a *App) RemoveRule(id int) {
 	a.model.RemoveRule(context.Background(), id)
 }
 
+func (a *App) FlushCache() string {
+	if err := a.model.FlushCache(context.Background()); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 func (a *App) SetDNS(on, takeover bool) {
 	a.model.SetDNS(context.Background(), on, takeover)
 }
@@ -99,7 +106,7 @@ func (a *App) ConfirmPF() {
 }
 
 func (a *App) SetNetwork(pf, sysdns bool) {
-	a.model.SetNetwork(context.Background(), &pf, &sysdns)
+	a.model.SetNetwork(context.Background(), &pf, &sysdns, nil)
 }
 
 func (a *App) ConnectLocal(pf, sysdns bool) {
@@ -147,7 +154,8 @@ func (a *App) InstallLocalService(dnsPort, webPort int) string {
 // StopLocalService mirrors AppModelExt.stopLocalService(): revert network
 // settings first (best effort), then uninstall the service.
 func (a *App) StopLocalService() string {
-	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false))
+	empty := ""
+	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false), &empty)
 	if err := backend.UninstallLocalService(); err != nil {
 		return err.Error()
 	}
@@ -164,9 +172,10 @@ func (a *App) EmergencyRestoreDNS() string {
 }
 
 // RestoreSystemDefaults reverts every root/admin configuration (services, firewall/pf/nftables,
-// and system DNS) while keeping the app installed so the user can re-enable Blocker anytime.
+// and system DNS) while keeping the app installed so the user can re-enable BlockerD anytime.
 func (a *App) RestoreSystemDefaults() string {
-	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false))
+	empty := ""
+	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false), &empty)
 	if err := backend.RestoreSystemDefaults(); err != nil {
 		return err.Error()
 	}
@@ -177,7 +186,8 @@ func (a *App) RestoreSystemDefaults() string {
 // UninstallBlocker reverts every root/admin configuration, deletes installed files/logs
 // (and optionally saved data/config), removes the installed app, and quits.
 func (a *App) UninstallBlocker(purgeData bool) string {
-	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false))
+	empty := ""
+	a.model.SetNetwork(context.Background(), boolPtrApp(false), boolPtrApp(false), &empty)
 	if err := backend.UninstallBlocker(purgeData); err != nil {
 		return err.Error()
 	}

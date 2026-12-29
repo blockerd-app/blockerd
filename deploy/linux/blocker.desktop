@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Blocker
+Name=BlockerD
 GenericName=DNS Ad & Tracker Blocker
 Comment=DNS filtering, category blocking, and live query analytics
-Exec=/usr/local/bin/blocker-client
-Icon=blocker
+Exec=/usr/local/bin/blockerd-client
+Icon=blockerd
 Terminal=false
 Categories=Network;Security;System;
-Keywords=dns;adblock;privacy;blocker;
-StartupWMClass=blocker-client
+Keywords=dns;adblock;privacy;blocker;blockerd;
+StartupWMClass=blockerd-client

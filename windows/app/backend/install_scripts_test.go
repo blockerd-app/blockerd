@@ -54,7 +54,7 @@ func TestLinuxScripts(t *testing.T) {
 	for _, want := range []string{
 		"rm -f /usr/local/bin/blockerd",
 		"rm -rf /var/lib/blockerd",
-		"blocker-client",
+		"blockerd-client",
 	} {
 		if !strings.Contains(uninst, want) {
 			t.Errorf("linux uninstall+purge script missing %q", want)
@@ -63,8 +63,9 @@ func TestLinuxScripts(t *testing.T) {
 }
 
 func TestWindowsScripts(t *testing.T) {
-	inst := windowsInstallScript(`C:\Program Files\Blocker\blockerd.exe`, 53, 8553)
+	inst := windowsInstallScript(`C:\Program Files\BlockerD\blockerd.exe`, 53, 8553)
 	for _, want := range []string{
+		`C:\\ProgramData\\BlockerD`,
 		`"pf": false`,
 		`"dns": "127.0.0.1:53"`,
 		`"mode": "standalone"`,
@@ -89,14 +90,14 @@ func TestWindowsScripts(t *testing.T) {
 		}
 	}
 	if strings.Contains(restore, "Remove-Item -Path $dataDir -Recurse") {
-		t.Error("windows restore-only script must not delete ProgramData\\Blocker")
+		t.Error("windows restore-only script must not delete ProgramData\\BlockerD")
 	}
 
-	uninst := windowsRootCleanupScript(true, true, `C:\Program Files\Blocker`)
+	uninst := windowsRootCleanupScript(true, true, `C:\Program Files\BlockerD`)
 	for _, want := range []string{
 		"DeleteEventSource('blockerd')",
 		"Remove-Item -Path $dataDir -Recurse",
-		`C:\Program Files\Blocker`,
+		`C:\Program Files\BlockerD`,
 	} {
 		if !strings.Contains(uninst, want) {
 			t.Errorf("windows uninstall+purge script missing %q", want)

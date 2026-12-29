@@ -132,6 +132,22 @@ func (c ServerClient) GetNetStatus(ctx context.Context) (NetStatus, error) {
 	return get[NetStatus](ctx, c, "/api/pfstatus")
 }
 
+// GetSummary calls GET /api/summary.
+func (c ServerClient) GetSummary(ctx context.Context) (SummaryStats, error) {
+	return get[SummaryStats](ctx, c, "/api/summary")
+}
+
+// GetRecentBlocked calls GET /api/queries?blocked=1&limit=25.
+func (c ServerClient) GetRecentBlocked(ctx context.Context) (QueryPageResp, error) {
+	return get[QueryPageResp](ctx, c, "/api/queries?blocked=1&limit=25")
+}
+
+// FlushCache calls POST /api/cache/flush.
+func (c ServerClient) FlushCache(ctx context.Context) error {
+	_, err := c.Send(ctx, "/api/cache/flush", http.MethodPost, nil)
+	return err
+}
+
 // SetBlocking calls PUT /api/blocking.
 func (c ServerClient) SetBlocking(ctx context.Context, enabled bool, seconds int) error {
 	_, err := c.Send(ctx, "/api/blocking", http.MethodPut, map[string]any{
@@ -161,13 +177,16 @@ func (c ServerClient) Heartbeat(ctx context.Context) error {
 }
 
 // SetNetwork calls POST /api/network with whichever fields are non-nil.
-func (c ServerClient) SetNetwork(ctx context.Context, pf, sysdns *bool) error {
+func (c ServerClient) SetNetwork(ctx context.Context, pf, sysdns *bool, remoteDNS *string) error {
 	body := map[string]any{}
 	if pf != nil {
 		body["pf"] = *pf
 	}
 	if sysdns != nil {
 		body["sysdns"] = *sysdns
+	}
+	if remoteDNS != nil {
+		body["remote_dns"] = *remoteDNS
 	}
 	_, err := c.Send(ctx, "/api/network", http.MethodPost, body)
 	return err

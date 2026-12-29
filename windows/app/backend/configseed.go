@@ -57,7 +57,7 @@ const (
 
 func linuxSystemdUnit() string {
 	return fmt.Sprintf(`[Unit]
-Description=Blocker DNS Filter
+Description=BlockerD DNS Filter
 After=network-online.target
 Wants=network-online.target
 
@@ -161,14 +161,14 @@ fi
 	if uninstallAll {
 		b.WriteString(`
 # 4. Remove installed daemon binary, logs, and system desktop integration
-rm -f /usr/local/bin/blockerd /var/log/blockerd.log /usr/share/applications/blocker.desktop
+rm -f /usr/local/bin/blockerd /var/log/blockerd.log /usr/share/applications/blockerd.desktop /usr/share/icons/hicolor/256x256/apps/blockerd.png
 `)
 		if purgeData {
 			b.WriteString(`rm -rf /var/lib/blockerd
 `)
 		}
-		b.WriteString(`if [ -f /usr/local/bin/blocker-client ]; then
-  nohup /bin/sh -c 'sleep 1.5; rm -f /usr/local/bin/blocker-client' </dev/null >/dev/null 2>&1 &
+		b.WriteString(`if [ -f /usr/local/bin/blockerd-client ]; then
+  nohup /bin/sh -c 'sleep 1.5; rm -f /usr/local/bin/blockerd-client' </dev/null >/dev/null 2>&1 &
 fi
 `)
 	}
@@ -183,9 +183,9 @@ func windowsInstallScript(blockerExecutable string, dnsPort, webPort int) string
 		webPort = 8553
 	}
 	// Windows has no pf port redirect: always bind 127.0.0.1:53 directly with pf=false.
-	cfg := SeedConfigJSONWithOptions(`C:\ProgramData\Blocker`, dnsPort, webPort, false, true)
+	cfg := SeedConfigJSONWithOptions(`C:\ProgramData\BlockerD`, dnsPort, webPort, false, true)
 	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
-$dataDir = Join-Path $env:ProgramData 'Blocker'
+$dataDir = Join-Path $env:ProgramData 'BlockerD'
 $binDir  = Join-Path $dataDir 'bin'
 $dstExe  = Join-Path $binDir 'blockerd.exe'
 $cfgPath = Join-Path $dataDir 'config.json'
@@ -194,9 +194,10 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 New-Item -ItemType Directory -Force -Path $binDir  | Out-Null
 
 if (-not (Test-Path $cfgPath)) {
-@'
+$cfgText = @'
 %s
-'@ | Set-Content -Path $cfgPath -Encoding UTF8
+'@
+[System.IO.File]::WriteAllText($cfgPath, $cfgText, (New-Object System.Text.UTF8Encoding $false))
 }
 
 # Stop existing service before replacing executable
@@ -217,7 +218,7 @@ Copy-Item -Path %s -Destination $dstExe -Force
 func windowsRootCleanupScript(uninstallAll, purgeData bool, appInstallDir string) string {
 	var b strings.Builder
 	b.WriteString(`$ErrorActionPreference = 'SilentlyContinue'
-$dataDir = Join-Path $env:ProgramData 'Blocker'
+$dataDir = Join-Path $env:ProgramData 'BlockerD'
 
 # 1. Stop and delete the blockerd Windows Service + any stray processes
 if (Get-Service -Name 'blockerd' -ErrorAction SilentlyContinue) {

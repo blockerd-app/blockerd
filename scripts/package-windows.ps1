@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $StageDir = Join-Path $RepoRoot 'build.noindex\win-stage'
 
-Write-Host "=== Packaging Blocker v$Version for Windows ($Arch) ===" -ForegroundColor Cyan
+Write-Host "=== Packaging BlockerD v$Version for Windows ($Arch) ===" -ForegroundColor Cyan
 
 $Edition = $env:EDITION
 if (-not $Edition) {
@@ -39,7 +39,7 @@ try {
     $env:GOOS = 'windows'
     $env:GOARCH = $Arch
     $env:CGO_ENABLED = '0'
-    $ldflags = '-s -w'
+    $ldflags = "-s -w -X github.com/blockerd-app/blockerd/internal/api.Version=$Version"
     $buildArgs = @('build', '-trimpath')
     if ($Edition -eq 'pro') {
         $buildArgs += @('-tags', 'pro')
@@ -53,15 +53,18 @@ try {
     Pop-Location
 }
 
-# 3. Generate Wails v3 bindings + build frontend + build blocker-client.exe
-Write-Host "[3/5] Building Wails desktop client (blocker-client.exe)..." -ForegroundColor Yellow
+# 3. Generate Wails v3 bindings + build frontend + build blockerd-client.exe
+Write-Host "[3/5] Building Wails desktop client (blockerd-client.exe)..." -ForegroundColor Yellow
 $WailsDir = Join-Path $RepoRoot 'windows\app'
 Push-Location $WailsDir
 try {
+    $SysoFile = "rsrc_windows_$Arch.syso"
     if (Get-Command wails3 -ErrorAction SilentlyContinue) {
         wails3 generate bindings -ts
+        wails3 generate syso -arch $Arch -icon build\windows\icon.ico -manifest build\windows\wails.exe.manifest -info build\windows\info.json -out $SysoFile
     } else {
         go run github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0 generate bindings -ts
+        go run github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0 generate syso -arch $Arch -icon build\windows\icon.ico -manifest build\windows\wails.exe.manifest -info build\windows\info.json -out $SysoFile
     }
 
     Push-Location (Join-Path $WailsDir 'frontend')
@@ -75,7 +78,11 @@ try {
     $env:GOOS = 'windows'
     $env:GOARCH = $Arch
     Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue
-    go build -tags production -trimpath -ldflags "-H=windowsgui -s -w" -o (Join-Path $StageDir 'blocker-client.exe') .
+    try {
+        go build -tags production -trimpath -ldflags "-H=windowsgui -s -w -X app/backend.AppVersion=$Version" -o (Join-Path $StageDir 'blockerd-client.exe') .
+    } finally {
+        Remove-Item $SysoFile -ErrorAction SilentlyContinue
+    }
 } finally {
     Pop-Location
 }
@@ -83,7 +90,7 @@ try {
 # 4. Generate Windows .ico from assets/icon.png & copy installer helper scripts
 Write-Host "[4/5] Staging icon and installer scripts..." -ForegroundColor Yellow
 $IconSrc = Join-Path $RepoRoot 'assets\icon.png'
-$IconDst = Join-Path $StageDir 'blocker.ico'
+$IconDst = Join-Path $StageDir 'blockerd.ico'
 
 Add-Type -AssemblyName System.Drawing
 $pngImg = [System.Drawing.Image]::FromFile($IconSrc)
@@ -125,7 +132,7 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\postinstall-windows.ps1') $StageD
 Copy-Item (Join-Path $RepoRoot 'scripts\uninstall-windows.ps1') $StageDir -Force
 
 # Portable zip archive (always produced)
-$ZipOut = Join-Path $RepoRoot "Blocker-windows-$Arch.zip"
+$ZipOut = Join-Path $RepoRoot "BlockerD-windows-$Arch.zip"
 if (Test-Path $ZipOut) { Remove-Item $ZipOut -Force }
 Compress-Archive -Path (Join-Path $StageDir '*') -DestinationPath $ZipOut
 
@@ -144,7 +151,7 @@ if (-not $iscc) {
 if ($iscc) {
     & $iscc "/DAppVersion=$Version" "/DSourceDir=$StageDir" "/DOutputDir=$RepoRoot" (Join-Path $RepoRoot 'deploy\windows\blocker.iss')
     Write-Host "Success! Created:" -ForegroundColor Green
-    Write-Host "  - $(Join-Path $RepoRoot "BlockerInstaller-windows-$Arch.exe")" -ForegroundColor Green
+    Write-Host "  - $(Join-Path $RepoRoot "BlockerD-Installer-windows-$Arch.exe")" -ForegroundColor Green
     Write-Host "  - $ZipOut" -ForegroundColor Green
 } else {
     Write-Warning "Inno Setup (ISCC.exe) not found. Install via: winget install JRSoftware.InnoSetup"

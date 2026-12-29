@@ -14,11 +14,11 @@
 
 [Setup]
 AppId={{7B6E3A4C-5C91-4B2E-9F60-2E92B1D5A042}
-AppName=Blocker
+AppName=BlockerD
 AppVersion={#AppVersion}
-AppPublisher=Blocker DNS
-DefaultDirName={autopf}\Blocker
-DefaultGroupName=Blocker
+AppPublisher=BlockerD
+DefaultDirName={autopf}\BlockerD
+DefaultGroupName=BlockerD
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -27,12 +27,12 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 OutputDir={#OutputDir}
-OutputBaseFilename=BlockerInstaller-windows-amd64
-SetupIconFile={#SourceDir}\blocker.ico
-UninstallDisplayIcon={app}\blocker-client.exe
-UninstallDisplayName=Blocker DNS Filter
+OutputBaseFilename=BlockerD-Installer-windows-amd64
+SetupIconFile={#SourceDir}\blockerd.ico
+UninstallDisplayIcon={app}\blockerd-client.exe
+UninstallDisplayName=BlockerD DNS Filter
 CloseApplications=yes
-CloseApplicationsFilter=blocker-client.exe,blockerd.exe
+CloseApplicationsFilter=blockerd-client.exe,blockerd.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -41,19 +41,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#SourceDir}\blocker-client.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\blockerd-client.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\blockerd.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\blocker.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\blockerd.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\postinstall-windows.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\uninstall-windows.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Blocker"; Filename: "{app}\blocker-client.exe"; IconFilename: "{app}\blocker.ico"
-Name: "{autodesktop}\Blocker"; Filename: "{app}\blocker-client.exe"; IconFilename: "{app}\blocker.ico"; Tasks: desktopicon
+Name: "{autoprograms}\BlockerD"; Filename: "{app}\blockerd-client.exe"; IconFilename: "{app}\blockerd.ico"
+Name: "{autodesktop}\BlockerD"; Filename: "{app}\blockerd-client.exe"; IconFilename: "{app}\blockerd.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\postinstall-windows.ps1"" -AppDir ""{app}"""; StatusMsg: "Installing and starting Blocker DNS service..."; Flags: runhidden waituntilterminated
-Filename: "{app}\blocker-client.exe"; Description: "{cm:LaunchProgram,Blocker}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\postinstall-windows.ps1"" -AppDir ""{app}"""; StatusMsg: "Installing and starting BlockerD DNS service..."; Flags: runhidden waituntilterminated
+Filename: "{app}\blockerd-client.exe"; Description: "{cm:LaunchProgram,BlockerD}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-windows.ps1"" -RestoreOnly"; RunOnceId: "BlockerRestoreSystemDefaults"; Flags: runhidden waituntilterminated
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-windows.ps1"" -RestoreOnly"; RunOnceId: "BlockerDRestoreSystemDefaults"; Flags: runhidden waituntilterminated

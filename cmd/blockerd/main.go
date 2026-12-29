@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -894,6 +895,7 @@ func applyConfig(path string) map[string]bool {
 		return applied
 	}
 
+	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
 	var raw map[string]any
 	if err := json.Unmarshal(b, &raw); err != nil {
 		log.Fatalf("config: invalid JSON in %s: %v", path, err)

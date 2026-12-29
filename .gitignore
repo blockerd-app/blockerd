@@ -3,8 +3,9 @@
 
 # Build output (Makefile BUILD_DIR, plus the old name)
 build.noindex/
-build/
+/build/
 *.pkg
+!deploy/linux/Dockerfile.pkg
 
 # Xcode / XcodeGen / sourcekit-lsp
 macos/Blocker.xcodeproj/
@@ -29,5 +30,6 @@ config.json
 .env
 /web/tsconfig.tsbuildinfo
 /.data
-/Blocker-windows-amd64.zip
+/BlockerD-windows-*.zip
+/BlockerD-Installer-*
 /.wrangler/cache

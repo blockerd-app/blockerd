@@ -1,38 +1,38 @@
-/* SpeedPulse-inspired Glassmorphism Design System for Blocker Desktop (Windows & Linux)
-   Matches the macOS SwiftUI app: 4 themes (Aurora, Sunset, Neon, Graphite), frosted glass
-   sidebar + cards, ultra-thin translucent scrollbars, balanced margins & concentric corners. */
+/* BlockerD Desktop Design System (Windows & Linux)
+   Default theme: Midnight Sage (#14161F) matching the BlockerD Web Console,
+   plus optional Aurora, Sunset, Neon, and Graphite glass themes. */
 
 :root,
-:root[data-theme="aurora"] {
-  --bg-top: #0b1026;
-  --bg-bottom: #131b3f;
-  --solid-bg: #131b3f;
-  --orb-a: rgba(56, 189, 248, 0.28);
-  --orb-b: rgba(167, 139, 250, 0.24);
+:root[data-theme="midnight"] {
+  --bg-top: #14161f;
+  --bg-bottom: #1a1d2a;
+  --solid-bg: #1c1f2c;
+  --orb-a: rgba(213, 228, 174, 0.16);
+  --orb-b: rgba(195, 204, 251, 0.16);
 
-  --panel: rgba(255, 255, 255, 0.07);
-  --panel-card: rgba(255, 255, 255, 0.055);
-  --panel-hover: rgba(255, 255, 255, 0.11);
-  --ink: #ffffff;
-  --ink-secondary: rgba(255, 255, 255, 0.78);
-  --muted: rgba(255, 255, 255, 0.54);
-  --line: rgba(255, 255, 255, 0.11);
+  --panel: rgba(255, 255, 255, 0.055);
+  --panel-card: rgba(255, 255, 255, 0.04);
+  --panel-hover: rgba(255, 255, 255, 0.09);
+  --ink: #f3f5f9;
+  --ink-secondary: rgba(243, 245, 249, 0.78);
+  --muted: rgba(243, 245, 249, 0.54);
+  --line: rgba(255, 255, 255, 0.1);
   --line-subtle: rgba(255, 255, 255, 0.06);
 
-  --allow: #34d399;
-  --allow-hover: #6ee7b7;
-  --allow-bg: rgba(52, 211, 153, 0.15);
-  --allow-border: rgba(52, 211, 153, 0.34);
+  --allow: #d5e4ae;
+  --allow-hover: #e2eec3;
+  --allow-bg: rgba(213, 228, 174, 0.14);
+  --allow-border: rgba(213, 228, 174, 0.34);
 
-  --block: #fb7185;
-  --block-hover: #fda4af;
-  --block-bg: rgba(251, 113, 133, 0.16);
-  --block-border: rgba(251, 113, 133, 0.34);
+  --block: #f5b7b8;
+  --block-hover: #f9cdce;
+  --block-bg: rgba(245, 183, 184, 0.14);
+  --block-border: rgba(245, 183, 184, 0.34);
 
-  --accent: #38bdf8;
-  --accent-bg: rgba(56, 189, 248, 0.16);
-  --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.16);
+  --accent: #c3ccfb;
+  --accent-bg: rgba(195, 204, 251, 0.15);
+  --warning: #f9c992;
+  --warning-bg: rgba(249, 201, 146, 0.15);
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -44,6 +44,26 @@
   color: var(--ink);
   background: var(--bg-top);
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="aurora"] {
+  --bg-top: #0b1026;
+  --bg-bottom: #131b3f;
+  --solid-bg: #131b3f;
+  --orb-a: rgba(56, 189, 248, 0.28);
+  --orb-b: rgba(167, 139, 250, 0.24);
+  --allow: #34d399;
+  --allow-hover: #6ee7b7;
+  --allow-bg: rgba(52, 211, 153, 0.15);
+  --allow-border: rgba(52, 211, 153, 0.34);
+  --block: #fb7185;
+  --block-hover: #fda4af;
+  --block-bg: rgba(251, 113, 133, 0.16);
+  --block-border: rgba(251, 113, 133, 0.34);
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.16);
+  --warning: #fbbf24;
+  --warning-bg: rgba(251, 191, 36, 0.16);
 }
 
 :root[data-theme="sunset"] {
@@ -872,9 +892,48 @@ body,
   color: var(--allow);
 }
 
+.kpi-icon-block {
+  background: var(--block-bg);
+  color: var(--block);
+}
+
 .kpi-icon-rules {
-  background: rgba(167, 139, 250, 0.16);
-  color: #a78bfa;
+  background: rgba(195, 204, 251, 0.16);
+  color: var(--accent);
+}
+
+.warning-banner-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--warning-bg) 70%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+}
+
+.warning-banner-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.warning-banner-icon {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.recent-domain {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kpi-value {
@@ -1307,13 +1366,17 @@ button {
 }
 
 .modal-close-btn {
-  border: none;
-  background: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  background: var(--panel-card);
   color: var(--muted);
   cursor: pointer;
-  padding: 4px;
+  padding: 0;
   border-radius: 8px;
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-close-btn:hover {

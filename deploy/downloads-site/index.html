@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BlockerD Downloads — Releases, Checksums &amp; Blocklists</title>
-  <meta name="description" content="Official BlockerD release downloads for macOS, Linux, and Raspberry Pi, plus SHA-256 checksums and MIT-licensed DNS blocklist feeds." />
+  <meta name="description" content="Official BlockerD release downloads for macOS, Windows, Linux Desktop, and Raspberry Pi / Linux Server, plus SHA-256 checksums and MIT-licensed DNS blocklist feeds." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23528b82'/%3E%3Cstop offset='1' stop-color='%236c7cd8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12L15 19v13c0 11.4 7.3 21.8 17 25 9.7-3.2 17-13.6 17-25V19L32 12z' fill='%23fff'/%3E%3Cpath d='M25.5 32.5l4.5 4.5 9.5-10' fill='none' stroke='%23528b82' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -483,7 +483,7 @@
         </div>
         <h1>Official BlockerD Downloads</h1>
         <p class="lead">
-          Verified binaries for macOS, Linux, and Raspberry Pi, served directly over Cloudflare R2 with SHA-256 checksums and self-hosted MIT blocklists.
+          Verified binaries for macOS, Windows, Linux Desktop, and Raspberry Pi / Linux Server, served directly over Cloudflare R2 with SHA-256 checksums and self-hosted MIT blocklists.
         </p>
       </div>
       <div>
@@ -526,6 +526,43 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing<button class="copy-btn" type="b
           <span class="meta-line">Always synced with latest release</span>
         </div>
       </article>
+    </section>
+
+    <section class="card section">
+      <div class="card-head">
+        <h2 class="card-title">Windows &amp; Linux Desktop Apps</h2>
+        <span class="badge">x86_64 • Standalone &amp; Remote</span>
+      </div>
+      <p class="card-desc">
+        Full desktop control app + local <code>blockerd</code> background service. Run standalone on your PC/workstation or connect to a remote BlockerD server on your LAN.
+      </p>
+      <div class="pkg-grid" id="desktopGrid">
+        <a class="pkg-item" href="/latest/BlockerD-Installer-windows-amd64.exe">
+          <span class="pkg-name">BlockerD-Installer-windows-amd64.exe</span>
+          <span class="pkg-tag">Windows 10 / 11 Setup Wizard (x64)</span>
+          <span class="pkg-dl">Download .exe &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerD-windows-amd64.zip">
+          <span class="pkg-name">BlockerD-windows-amd64.zip</span>
+          <span class="pkg-tag">Windows Portable Bundle (x64)</span>
+          <span class="pkg-dl">Download .zip &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerD-Installer-linux-amd64.deb">
+          <span class="pkg-name">BlockerD-Installer-linux-amd64.deb</span>
+          <span class="pkg-tag">Ubuntu / Debian Desktop (x86_64)</span>
+          <span class="pkg-dl">Download .deb &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerD-Installer-linux-amd64.rpm">
+          <span class="pkg-name">BlockerD-Installer-linux-amd64.rpm</span>
+          <span class="pkg-tag">Fedora / RHEL Desktop (x86_64)</span>
+          <span class="pkg-dl">Download .rpm &darr;</span>
+        </a>
+        <a class="pkg-item" href="/latest/BlockerD-Installer-linux-amd64.tar.gz">
+          <span class="pkg-name">BlockerD-Installer-linux-amd64.tar.gz</span>
+          <span class="pkg-tag">Arch / Universal Linux Desktop tarball (x86_64)</span>
+          <span class="pkg-dl">Download .tar.gz &darr;</span>
+        </a>
+      </div>
     </section>
 
     <section class="card section">

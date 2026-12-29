@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$dataDir = Join-Path $env:ProgramData 'Blocker'
+$dataDir = Join-Path $env:ProgramData 'BlockerD'
 $binDir  = Join-Path $dataDir 'bin'
 $dstExe  = Join-Path $binDir 'blockerd.exe'
 $srcExe  = Join-Path $AppDir 'blockerd.exe'
@@ -34,7 +34,7 @@ if (-not (Test-Path $cfgPath)) {
         advertise              = $false
         enroll                 = 'auto'
     } | ConvertTo-Json -Depth 4
-    Set-Content -Path $cfgPath -Value $cfg -Encoding UTF8
+    [System.IO.File]::WriteAllText($cfgPath, $cfg, (New-Object System.Text.UTF8Encoding $false))
 }
 
 # Replace existing service cleanly on reinstall/upgrade

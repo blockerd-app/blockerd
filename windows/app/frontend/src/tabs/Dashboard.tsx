@@ -41,7 +41,7 @@ export default function Dashboard({
         <div className="dashboard-empty glass-card">
           <WifiOff size={40} className="dashboard-empty-icon" />
           <p className="dashboard-empty-title">
-            Connect to a Blocker Server to view its Live Dashboard
+            Connect to a BlockerD Server to view its Live Dashboard
           </p>
           {onGoServers && (
             <button className="btn btn-primary" onClick={onGoServers}>
@@ -89,7 +89,7 @@ export default function Dashboard({
           key={reloadKey}
           src={src}
           className="dashboard-frame"
-          title="Blocker dashboard"
+          title="BlockerD dashboard"
         />
       </div>
     </div>

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/url"
 	"runtime"
 	"strings"
@@ -14,28 +16,40 @@ import (
 // State is the full snapshot the frontend polls/subscribes to; it mirrors
 // everything @Published on AppModel that the UI actually needs to render.
 type State struct {
-	OS                string         `json:"os"`
-	Known             []KnownServer  `json:"known"`
-	SelectedID        string         `json:"selectedID"`
-	Link              Link           `json:"link"`
-	LinkText          string         `json:"linkText"`
-	Info              *DiscoveryInfo `json:"info"`
-	Blocking          *BlockingState `json:"blocking"`
-	Rules             []RuleItem     `json:"rules"`
-	Helper            *HelperStatus  `json:"helper"`
-	HelperNote        string         `json:"helperNote"`
-	Banner            string         `json:"banner"`
-	LocalNet          *NetStatus     `json:"localNet"`
-	NetError          string         `json:"netError"`
-	DiscoveredServers []FoundServer  `json:"discoveredServers"`
-	IsScanning        bool           `json:"isScanning"`
-	LocalState        LocalState     `json:"localState"`
-	NeedsLocalSetup   bool           `json:"needsLocalSetup"`
-	IsLocalServer     bool           `json:"isLocalServer"`
-	PFConflict        *PFConflict    `json:"pfConflict"`
-	DNSMethod         string         `json:"dnsMethod"`
-	ProbePorts        string         `json:"probePorts"`
-	ClientID          string         `json:"clientID"`
+	OS                      string         `json:"os"`
+	AppVersion              string         `json:"appVersion"`
+	LocalDaemonVersion      string         `json:"localDaemonVersion"`
+	DaemonVersionMismatch   bool           `json:"daemonVersionMismatch"`
+	Known                   []KnownServer  `json:"known"`
+	SelectedID              string         `json:"selectedID"`
+	Link                    Link           `json:"link"`
+	LinkText                string         `json:"linkText"`
+	Info                    *DiscoveryInfo `json:"info"`
+	Blocking                *BlockingState `json:"blocking"`
+	Rules                   []RuleItem     `json:"rules"`
+	Summary                 *SummaryStats  `json:"summary"`
+	RecentBlocked           []RecentQuery  `json:"recentBlocked"`
+	RecentBlockedTotal      int            `json:"recentBlockedTotal"`
+	FlushNotice             string         `json:"flushNotice"`
+	Helper                  *HelperStatus  `json:"helper"`
+	HelperNote              string         `json:"helperNote"`
+	Banner                  string         `json:"banner"`
+	LocalNet                *NetStatus     `json:"localNet"`
+	NetError                string         `json:"netError"`
+	DiscoveredServers       []FoundServer  `json:"discoveredServers"`
+	IsScanning              bool           `json:"isScanning"`
+	LocalState              LocalState     `json:"localState"`
+	NeedsLocalSetup         bool           `json:"needsLocalSetup"`
+	IsLocalServer           bool           `json:"isLocalServer"`
+	UsingLocalDaemonForward bool           `json:"usingLocalDaemonForward"`
+	CurrentRemoteDNSAddr    string         `json:"currentRemoteDNSAddr"`
+	DNSOn                   bool           `json:"dnsOn"`
+	CanToggleDNS            bool           `json:"canToggleDNS"`
+	Healthy                 bool           `json:"healthy"`
+	PFConflict              *PFConflict    `json:"pfConflict"`
+	DNSMethod               string         `json:"dnsMethod"`
+	ProbePorts              string         `json:"probePorts"`
+	ClientID                string         `json:"clientID"`
 }
 
 // Store persists Known/SelectedID/DNSMethod/ProbePorts/ClientID across runs.
@@ -153,7 +167,140 @@ func (m *Model) Snapshot() State {
 	if s.DiscoveredServers == nil {
 		s.DiscoveredServers = []FoundServer{}
 	}
+	if s.RecentBlocked == nil {
+		s.RecentBlocked = []RecentQuery{}
+	}
+	computeDerived(&s)
 	return s
+}
+
+func isLocalRoutingActive(st *NetStatus, goos string) bool {
+	if st == nil {
+		return false
+	}
+	switch goos {
+	case "windows":
+		return st.SysDNS
+	case "darwin":
+		return st.PFActive
+	default:
+		// Linux: requires system DNS pointed at 127.0.0.1 and nftables redirect
+		// unless blockerd is bound directly to port 53.
+		if !st.SysDNS {
+			return false
+		}
+		return st.PFActive || st.PFPort == 53
+	}
+}
+
+func osNetworkFlags(on bool, goos string, st *NetStatus) (pf bool, sysdns bool) {
+	if !on {
+		return false, false
+	}
+	switch goos {
+	case "windows":
+		return false, true
+	case "darwin":
+		return true, false
+	default:
+		needPF := st == nil || st.PFPort != 53
+		return needPF, true
+	}
+}
+
+func remoteDNSAddrFor(api string, info *DiscoveryInfo) string {
+	u, err := url.Parse(api)
+	if err != nil {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "" {
+		return ""
+	}
+	if idx := strings.IndexByte(host, '%'); idx >= 0 {
+		host = host[:idx]
+	}
+	port := 53
+	if info != nil && info.DNSPort > 0 {
+		port = info.DNSPort
+	}
+	if strings.Contains(host, ":") {
+		return fmt.Sprintf("[%s]:%d", host, port)
+	}
+	return fmt.Sprintf("%s:%d", host, port)
+}
+
+func isForwardingTo(api string, info *DiscoveryInfo, st *NetStatus, goos string) bool {
+	if !isLocalRoutingActive(st, goos) || st.RemoteDNS == "" {
+		return false
+	}
+	expected := remoteDNSAddrFor(api, info)
+	if expected == "" {
+		return false
+	}
+	if st.RemoteDNS == expected {
+		return true
+	}
+	u, err := url.Parse(api)
+	if err != nil {
+		return false
+	}
+	host := strings.Trim(u.Hostname(), "[]")
+	if net.ParseIP(host) == nil {
+		port := 53
+		if info != nil && info.DNSPort > 0 {
+			port = info.DNSPort
+		}
+		return strings.HasSuffix(st.RemoteDNS, fmt.Sprintf(":%d", port))
+	}
+	return false
+}
+
+func computeDerived(s *State) {
+	appVer := strings.TrimSpace(AppVersion)
+	s.AppVersion = appVer
+	running := strings.TrimSpace(s.LocalDaemonVersion)
+	s.DaemonVersionMismatch = appVer != "" && appVer != "0.0.0-dev" && running != "" && running != appVer
+
+	var selected *KnownServer
+	for i := range s.Known {
+		if s.Known[i].ID == s.SelectedID {
+			selected = &s.Known[i]
+			break
+		}
+	}
+	if selected == nil {
+		s.IsLocalServer = true
+	} else {
+		s.IsLocalServer = isLoopbackAPI(selected.API)
+	}
+
+	if !s.IsLocalServer && selected != nil {
+		s.CurrentRemoteDNSAddr = remoteDNSAddrFor(selected.API, s.Info)
+	} else {
+		s.CurrentRemoteDNSAddr = ""
+	}
+	s.UsingLocalDaemonForward = !s.IsLocalServer && s.LocalNet != nil
+
+	if s.IsLocalServer {
+		s.DNSOn = isLocalRoutingActive(s.LocalNet, s.OS) && (s.LocalNet == nil || s.LocalNet.RemoteDNS == "")
+	} else if s.LocalNet != nil && selected != nil {
+		s.DNSOn = isForwardingTo(selected.API, s.Info, s.LocalNet, s.OS)
+	} else {
+		s.DNSOn = s.Helper != nil && s.Helper.Enabled
+	}
+
+	if s.Link == LinkReady {
+		if s.IsLocalServer {
+			s.CanToggleDNS = s.LocalNet != nil
+		} else {
+			s.CanToggleDNS = s.LocalNet != nil || s.Helper != nil
+		}
+	} else {
+		s.CanToggleDNS = false
+	}
+
+	s.Healthy = s.Link == LinkReady && s.DNSOn && s.Blocking != nil && s.Blocking.Enabled
 }
 
 func (m *Model) emit() {
@@ -371,9 +518,72 @@ func (m *Model) pull(ctx context.Context, c ServerClient) {
 	m.state.Rules = rules
 	m.mu.Unlock()
 
+	// Live activity stats & recently blocked feed (best-effort; /api/summary is
+	// admin-only so nil in client-only mode).
+	if sum, err := c.GetSummary(ctx); err == nil {
+		m.mu.Lock()
+		m.state.Summary = &sum
+		m.mu.Unlock()
+	} else {
+		m.mu.Lock()
+		m.state.Summary = nil
+		m.mu.Unlock()
+	}
+	if page, err := c.GetRecentBlocked(ctx); err == nil {
+		seen := make(map[string]struct{}, 5)
+		unique := make([]RecentQuery, 0, 5)
+		for _, row := range page.Rows {
+			key := strings.ToLower(row.Domain)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			unique = append(unique, row)
+			if len(unique) == 5 {
+				break
+			}
+		}
+		m.mu.Lock()
+		m.state.RecentBlocked = unique
+		m.state.RecentBlockedTotal = page.Total
+		m.mu.Unlock()
+	}
+
 	if m.IsLocalServer() {
 		m.refreshLocalNet(ctx, &c)
 	}
+}
+
+// FlushCache clears the active server's DNS cache and briefly sets FlushNotice.
+func (m *Model) FlushCache(ctx context.Context) error {
+	c, ok := m.client()
+	if !ok {
+		return &APIError{Status: 0, Message: "no server selected"}
+	}
+	if err := c.FlushCache(ctx); err != nil {
+		m.mu.Lock()
+		m.state.Banner = err.Error()
+		m.mu.Unlock()
+		m.emit()
+		return err
+	}
+	m.mu.Lock()
+	m.state.Banner = ""
+	m.state.FlushNotice = "Cache flushed"
+	m.mu.Unlock()
+	m.emit()
+	go func() {
+		time.Sleep(2500 * time.Millisecond)
+		m.mu.Lock()
+		if m.state.FlushNotice == "Cache flushed" {
+			m.state.FlushNotice = ""
+			m.mu.Unlock()
+			m.emit()
+			return
+		}
+		m.mu.Unlock()
+	}()
+	return nil
 }
 
 // --- Servers -----------------------------------------------------------
@@ -386,6 +596,9 @@ func (m *Model) Select(ctx context.Context, id string) {
 	m.state.SelectedID = id
 	m.state.Blocking = nil
 	m.state.Rules = nil
+	m.state.Summary = nil
+	m.state.RecentBlocked = nil
+	m.state.RecentBlockedTotal = 0
 	m.mu.Unlock()
 	m.persist()
 	go m.refreshLocalStatus(ctx)
@@ -533,6 +746,9 @@ func (m *Model) Forget(ctx context.Context, id string) {
 		m.state.Link = LinkNone
 		m.state.Blocking = nil
 		m.state.Rules = nil
+		m.state.Summary = nil
+		m.state.RecentBlocked = nil
+		m.state.RecentBlockedTotal = 0
 	}
 	sel := m.state.SelectedID
 	m.mu.Unlock()
@@ -686,17 +902,32 @@ func (m *Model) RemoveRule(ctx context.Context, id int) {
 
 // --- Network routing / helper --------------------------------------------
 
+func (m *Model) localDaemonClient() (ServerClient, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.state.Known {
+		if isLoopbackAPI(s.API) {
+			return ServerClient{API: s.API, Token: GetToken(s.ID), ClientID: m.state.ClientID}, true
+		}
+	}
+	return ServerClient{}, false
+}
+
 func (m *Model) refreshLocalNet(ctx context.Context, given *ServerClient) {
 	var c ServerClient
 	if given != nil {
 		c = *given
 	} else {
 		var ok bool
-		c, ok = m.client()
+		if m.IsLocalServer() {
+			c, ok = m.client()
+		} else {
+			c, ok = m.localDaemonClient()
+		}
 		if !ok {
 			m.mu.Lock()
 			m.state.LocalNet = nil
-			m.state.NetError = "no server selected"
+			m.state.NetError = "no local server found"
 			m.mu.Unlock()
 			return
 		}
@@ -710,33 +941,56 @@ func (m *Model) refreshLocalNet(ctx context.Context, given *ServerClient) {
 		m.state.LocalNet = &ns
 		m.state.NetError = ""
 	}
-	m.state.HelperNote = localPFNote(m.state.LocalNet)
+	m.state.HelperNote = localPFNote(m.state.LocalNet, m.state.OS)
 	m.mu.Unlock()
 }
 
 func (m *Model) refreshLocalStatus(ctx context.Context) {
-	if !m.IsLocalServer() {
-		return
+	var c ServerClient
+	var ok bool
+	if m.IsLocalServer() {
+		c, ok = m.client()
+	} else {
+		c, ok = m.localDaemonClient()
 	}
-	if c, ok := m.client(); ok {
+	if ok {
 		m.refreshLocalNet(ctx, &c)
 	}
 }
 
-func localPFNote(st *NetStatus) string {
+func localPFNote(st *NetStatus, goos string) string {
 	if st == nil {
 		return ""
 	}
-	switch {
-	case st.PF && st.PFActive && st.SysDNS:
-		return "Connected via redirect (port 53 forwarded)."
-	case st.PF && st.PFActive && !st.SysDNS:
-		return "Redirect is active, but system DNS is not pointed at Blocker."
-	case st.PF && !st.PFActive:
-		return "Redirect is enabled but the rule is not loaded."
-	default:
-		return "Redirect is off. Blocker is not receiving system DNS."
+	if goos == "windows" {
+		if st.SysDNS {
+			if st.RemoteDNS != "" {
+				return "Forwarding system DNS to " + st.RemoteDNS + " via local BlockerD."
+			}
+			return "System DNS is pointed at BlockerD (127.0.0.1:53)."
+		}
+		return "System DNS routing is off. BlockerD is not receiving DNS queries."
 	}
+	fw := "nftables"
+	if goos == "darwin" {
+		fw = "pf"
+	}
+	if isLocalRoutingActive(st, goos) {
+		if st.RemoteDNS != "" {
+			return fmt.Sprintf("Forwarding DNS via %s (port 53 → %s).", fw, st.RemoteDNS)
+		}
+		if st.PFPort == 53 {
+			return "System DNS is pointed at BlockerD (127.0.0.1:53)."
+		}
+		return fmt.Sprintf("Connected via %s redirect (port 53 → %d).", fw, st.PFPort)
+	}
+	if st.PF && st.PFActive && !st.SysDNS {
+		return fmt.Sprintf("%s redirect is active, but system DNS is not pointed at BlockerD.", fw)
+	}
+	if st.PF && !st.PFActive {
+		return fmt.Sprintf("%s redirect is enabled but the rule is not loaded.", fw)
+	}
+	return "DNS routing is off. BlockerD is not receiving system DNS."
 }
 
 func (m *Model) refreshHelper(ctx context.Context) {
@@ -751,8 +1005,44 @@ func (m *Model) refreshHelper(ctx context.Context) {
 		m.mu.Unlock()
 		return
 	}
+
+	// Remote server: prefer the local BlockerD daemon's built-in remote_dns
+	// forwarding when it is running on this device.
+	if lc, ok := m.localDaemonClient(); ok {
+		m.refreshLocalNet(ctx, &lc)
+	} else {
+		api := m.localClientAPI()
+		probe := ServerClient{API: api, ClientID: m.state.ClientID}
+		if d, err := probe.Discovery(ctx); err == nil {
+			id := d.ID
+			if id == "" {
+				id = api
+			}
+			m.mu.Lock()
+			m.state.LocalDaemonVersion = d.Version
+			m.mu.Unlock()
+			lc := ServerClient{API: api, Token: GetToken(id), ClientID: m.state.ClientID}
+			m.refreshLocalNet(ctx, &lc)
+		} else {
+			m.mu.Lock()
+			m.state.LocalNet = nil
+			m.mu.Unlock()
+		}
+	}
+
 	m.mu.Lock()
-	m.state.LocalNet = nil
+	hasLocal := m.state.LocalNet != nil
+	if hasLocal {
+		m.state.Helper = nil
+		m.state.NetError = ""
+	}
+	m.mu.Unlock()
+	if hasLocal {
+		return
+	}
+
+	// Fallback when local blockerd is not running: optional standalone relay helper.
+	m.mu.Lock()
 	m.state.NetError = ""
 	m.mu.Unlock()
 
@@ -763,7 +1053,7 @@ func (m *Model) refreshHelper(ctx context.Context) {
 		if m.helper.Installed() {
 			m.state.HelperNote = "The relay helper is not responding."
 		} else {
-			m.state.HelperNote = "The relay helper is not installed, or is an older version."
+			m.state.HelperNote = "The local BlockerD service is not running."
 		}
 	} else {
 		m.state.Helper = &status
@@ -773,6 +1063,31 @@ func (m *Model) refreshHelper(ctx context.Context) {
 }
 
 func (m *Model) syncHelperTarget(ctx context.Context) {
+	// Keep local blockerd's remote_dns in sync with the selected server whenever local routing is active.
+	var lc ServerClient
+	var ok bool
+	if m.IsLocalServer() {
+		lc, ok = m.client()
+	} else {
+		lc, ok = m.localDaemonClient()
+	}
+	if ok {
+		m.refreshLocalNet(ctx, &lc)
+		snap := m.Snapshot()
+		if snap.LocalNet != nil {
+			if snap.IsLocalServer {
+				if snap.LocalNet.RemoteDNS != "" {
+					empty := ""
+					m.SetNetwork(ctx, nil, nil, &empty)
+				}
+			} else if isLocalRoutingActive(snap.LocalNet, snap.OS) && snap.CurrentRemoteDNSAddr != "" && !snap.DNSOn {
+				pf, sysdns := osNetworkFlags(true, snap.OS, snap.LocalNet)
+				remote := snap.CurrentRemoteDNSAddr
+				m.SetNetwork(ctx, &pf, &sysdns, &remote)
+			}
+		}
+	}
+
 	m.mu.Lock()
 	hasHelper := m.state.Helper != nil
 	m.mu.Unlock()
@@ -786,21 +1101,38 @@ func (m *Model) syncHelperTarget(ctx context.Context) {
 	_, _ = m.helper.Request(ctx, "/relay/target", "POST", map[string]any{"api": s.API})
 }
 
-// SetDNS mirrors AppModel.setDNS(_:takeover:).
+// SetDNS mirrors AppModel.setDNS(_:takeover:) with OS-aware Windows/Linux/macOS routing.
 func (m *Model) SetDNS(ctx context.Context, on, takeover bool) {
-	m.mu.Lock()
-	if on && m.state.LocalNet != nil && m.state.LocalNet.PFActive {
-		m.mu.Unlock()
-		m.SetNetwork(ctx, boolPtr(false), boolPtr(false))
-	} else {
-		m.mu.Unlock()
-	}
+	snap := m.Snapshot()
 
-	if m.IsLocalServer() {
-		m.SetNetwork(ctx, boolPtr(on), boolPtr(on))
+	if snap.IsLocalServer {
+		pf, sysdns := osNetworkFlags(on, snap.OS, snap.LocalNet)
+		empty := ""
+		m.SetNetwork(ctx, &pf, &sysdns, &empty)
 		return
 	}
 
+	// Remote server with local blockerd running: forward local DNS queries to the remote server.
+	if snap.LocalNet != nil {
+		if on {
+			if snap.CurrentRemoteDNSAddr == "" {
+				m.mu.Lock()
+				m.state.Banner = "Unable to determine DNS address for the selected server."
+				m.mu.Unlock()
+				m.emit()
+				return
+			}
+			pf, sysdns := osNetworkFlags(true, snap.OS, snap.LocalNet)
+			remote := snap.CurrentRemoteDNSAddr
+			m.SetNetwork(ctx, &pf, &sysdns, &remote)
+		} else {
+			empty := ""
+			m.SetNetwork(ctx, boolPtr(false), boolPtr(false), &empty)
+		}
+		return
+	}
+
+	// Fallback when local blockerd is not running: standalone relay helper.
 	if on {
 		m.syncHelperTarget(ctx)
 	}
@@ -841,12 +1173,18 @@ func (m *Model) ConfirmPF(ctx context.Context) {
 	m.SetDNS(ctx, true, true)
 }
 
-func (m *Model) SetNetwork(ctx context.Context, pf, sysdns *bool) {
-	c, ok := m.client()
+func (m *Model) SetNetwork(ctx context.Context, pf, sysdns *bool, remoteDNS *string) {
+	var c ServerClient
+	var ok bool
+	if m.IsLocalServer() {
+		c, ok = m.client()
+	} else {
+		c, ok = m.localDaemonClient()
+	}
 	if !ok {
 		return
 	}
-	err := c.SetNetwork(ctx, pf, sysdns)
+	err := c.SetNetwork(ctx, pf, sysdns, remoteDNS)
 	m.mu.Lock()
 	if err != nil {
 		m.state.Banner = "Could not change network settings: " + err.Error()
@@ -882,6 +1220,7 @@ func (m *Model) detectLocal(ctx context.Context) {
 	if err != nil {
 		m.mu.Lock()
 		m.state.LocalState = LocalNotRunning
+		m.state.LocalDaemonVersion = ""
 		m.state.LocalNet = nil
 		m.mu.Unlock()
 		return
@@ -891,6 +1230,7 @@ func (m *Model) detectLocal(ctx context.Context) {
 		id = api
 	}
 	m.mu.Lock()
+	m.state.LocalDaemonVersion = d.Version
 	known := false
 	for _, s := range m.state.Known {
 		if s.ID == id {
@@ -911,7 +1251,7 @@ func (m *Model) detectLocal(ctx context.Context) {
 
 	m.mu.Lock()
 	was := m.state.LocalState
-	active := m.state.LocalNet != nil && m.state.LocalNet.PFActive && m.state.LocalNet.SysDNS
+	active := isLocalRoutingActive(m.state.LocalNet, m.state.OS)
 	if active {
 		m.state.LocalState = LocalActive
 	} else {
@@ -950,7 +1290,14 @@ func (m *Model) updateNeedsLocalSetup() {
 
 // ConnectLocal mirrors ServerStateModel.connectLocal(pf:sysdns:).
 func (m *Model) ConnectLocal(ctx context.Context, pf, sysdns bool) {
-	m.SetNetwork(ctx, &pf, &sysdns)
+	m.mu.Lock()
+	goos := m.state.OS
+	m.mu.Unlock()
+	if goos == "windows" {
+		pf = false
+	}
+	empty := ""
+	m.SetNetwork(ctx, &pf, &sysdns, &empty)
 	m.detectLocal(ctx)
 	m.mu.Lock()
 	var localID string
@@ -961,7 +1308,11 @@ func (m *Model) ConnectLocal(ctx context.Context, pf, sysdns bool) {
 		}
 	}
 	needsSelect := localID != "" && m.state.SelectedID != localID
-	m.setupDismissed = !(pf && sysdns)
+	if goos == "windows" {
+		m.setupDismissed = !sysdns
+	} else {
+		m.setupDismissed = !(pf && sysdns)
+	}
 	m.mu.Unlock()
 	if needsSelect {
 		m.Select(ctx, localID)

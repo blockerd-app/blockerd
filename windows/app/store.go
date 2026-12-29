@@ -20,7 +20,7 @@ func newFileStore() *fileStore {
 	if err != nil {
 		dir = os.TempDir()
 	}
-	dir = filepath.Join(dir, "Blocker")
+	dir = filepath.Join(dir, "BlockerD")
 	_ = os.MkdirAll(dir, 0o700)
 	return &fileStore{path: filepath.Join(dir, "client-state.json")}
 }

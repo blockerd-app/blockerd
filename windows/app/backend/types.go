@@ -4,16 +4,46 @@ package backend
 // macOS app's AppModel/Net.swift logic (discovery, enrollment, pause, rules, DNS
 // routing) as a plain Go state machine that the Wails frontend binds to.
 
+// AppVersion is injected at build time via -ldflags "-X app/backend.AppVersion=...".
+var AppVersion = "0.0.0-dev"
+
 // DiscoveryInfo mirrors blockerd's GET /api/discovery response.
 type DiscoveryInfo struct {
 	ID           string `json:"id,omitempty"`
 	Name         string `json:"name"`
+	Version      string `json:"version,omitempty"`
 	Mode         string `json:"mode,omitempty"`
 	DNSPort      int    `json:"dns_port"`
 	AuthRequired bool   `json:"auth_required"`
 	Enroll       string `json:"enroll,omitempty"`
 	DoHPort      int    `json:"doh_port,omitempty"`
 	DoHPath      string `json:"doh_path,omitempty"`
+}
+
+// SummaryStats mirrors GET /api/summary (best-effort; nil in client-only mode).
+type SummaryStats struct {
+	Total          int     `json:"total"`
+	Blocked        int     `json:"blocked"`
+	Cached         int     `json:"cached"`
+	UniqueDomains  int     `json:"unique_domains"`
+	PercentBlocked float64 `json:"percent_blocked"`
+	BlocklistSize  int     `json:"blocklist_size"`
+}
+
+// RecentQuery mirrors one row of GET /api/queries.
+type RecentQuery struct {
+	Time    string  `json:"time"`
+	Domain  string  `json:"domain"`
+	QType   string  `json:"qtype"`
+	Blocked bool    `json:"blocked"`
+	Cached  bool    `json:"cached"`
+	Ms      float64 `json:"ms"`
+}
+
+// QueryPageResp mirrors GET /api/queries?blocked=1&limit=25.
+type QueryPageResp struct {
+	Rows  []RecentQuery `json:"rows"`
+	Total int           `json:"total"`
 }
 
 // BlockingState mirrors GET /api/blocking?self=1.
@@ -45,10 +75,11 @@ type FoundServer struct {
 
 // NetStatus mirrors GET /api/pfstatus.
 type NetStatus struct {
-	PF       bool `json:"pf"`
-	PFActive bool `json:"pf_active"`
-	PFPort   int  `json:"pf_port"`
-	SysDNS   bool `json:"sysdns"`
+	PF        bool   `json:"pf"`
+	PFActive  bool   `json:"pf_active"`
+	PFPort    int    `json:"pf_port"`
+	SysDNS    bool   `json:"sysdns"`
+	RemoteDNS string `json:"remote_dns,omitempty"`
 }
 
 // HelperStatus mirrors the relay helper's GET /relay/status.

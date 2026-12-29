@@ -6,7 +6,7 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
 fi
 
 if [ "${1:-}" = "purge" ]; then
-    rm -rf /var/lib/blocker /var/log/blockerd.log
+    rm -rf /var/lib/blockerd /var/log/blockerd.log
 fi
 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications >/dev/null 2>&1 || true

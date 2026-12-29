@@ -17,8 +17,8 @@ var assets embed.FS
 
 func main() {
 	app := application.New(application.Options{
-		Name:        "Blocker",
-		Description: "Blocker DNS filtering client",
+		Name:        "BlockerD",
+		Description: "BlockerD DNS filtering client",
 		Services: []application.Service{
 			application.NewService(NewApp()),
 		},
@@ -31,12 +31,12 @@ func main() {
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Blocker",
-		Width:            920,
-		Height:           640,
+		Title:            "BlockerD",
+		Width:            960,
+		Height:           680,
 		MinWidth:         920,
 		MinHeight:        640,
-		BackgroundColour: application.NewRGB(11, 16, 38),
+		BackgroundColour: application.NewRGB(20, 22, 31),
 		URL:              "/",
 	})
 
