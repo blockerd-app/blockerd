@@ -88,19 +88,20 @@ jobs:
         run: VERSION="${{ needs.version.outputs.version }}" ARCH=amd64 ./scripts/package-linux.sh
 
       - name: Build Headless Linux Server packages (.deb, .rpm, .tar.gz for amd64 & arm64)
-        run: VERSION="${{ needs.version.outputs.version }}" ./scripts/package-linux-server.sh
+        run: VERSION="${{ needs.version.outputs.version }}" OUT_DIR="$PWD" ./scripts/package-linux-server.sh
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: linux-installers
+          if-no-files-found: error
           path: |
             BlockerInstaller-linux-amd64.deb
             BlockerInstaller-linux-amd64.rpm
             BlockerInstaller-linux-amd64.tar.gz
-            build.noindex/linux-server/BlockerD-Server-linux-*.deb
-            build.noindex/linux-server/BlockerD-Server-linux-*.rpm
-            build.noindex/linux-server/BlockerD-Server-linux-*.tar.gz
+            BlockerD-Server-linux-*.deb
+            BlockerD-Server-linux-*.rpm
+            BlockerD-Server-linux-*.tar.gz
 
   release:
     needs: [version, package-windows, package-linux]
@@ -114,7 +115,9 @@ jobs:
 
       - name: Generate SHA256SUMS
         working-directory: dist
-        run: sha256sum * > SHA256SUMS.txt
+        run: |
+          ls -la
+          sha256sum * > SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
