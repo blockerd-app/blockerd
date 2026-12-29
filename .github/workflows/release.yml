@@ -98,9 +98,9 @@ jobs:
             BlockerInstaller-linux-amd64.deb
             BlockerInstaller-linux-amd64.rpm
             BlockerInstaller-linux-amd64.tar.gz
-            build.noindex/linux-server/BlockerServer-linux-*.deb
-            build.noindex/linux-server/BlockerServer-linux-*.rpm
-            build.noindex/linux-server/BlockerServer-linux-*.tar.gz
+            build.noindex/linux-server/BlockerD-Server-linux-*.deb
+            build.noindex/linux-server/BlockerD-Server-linux-*.rpm
+            build.noindex/linux-server/BlockerD-Server-linux-*.tar.gz
 
   release:
     needs: [version, package-windows, package-linux]

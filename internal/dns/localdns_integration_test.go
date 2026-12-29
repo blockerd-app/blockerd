@@ -119,8 +119,17 @@ func TestHandlerLocalDNSRecordsOverrideBlocklistAndLogAnswer(t *testing.T) {
 	if len(logged) != 4 {
 		t.Fatalf("logged %d queries, want 4", len(logged))
 	}
-	if logged[0].Upstream != "local-record" || logged[0].Answer != "10.0.2.50" || logged[0].Blocked {
-		t.Fatalf("logged[0] = %+v, want upstream=local-record answer=10.0.2.50 blocked=false", logged[0])
+	byDomain := make(map[string]model.Query, len(logged))
+	for _, q := range logged {
+		byDomain[q.Domain] = q
+	}
+	nasLog, ok := byDomain["nas.lan"]
+	if !ok || nasLog.Upstream != "local-record" || nasLog.Answer != "10.0.2.50" || nasLog.Blocked {
+		t.Fatalf("nas.lan log = %+v (found=%v), want upstream=local-record answer=10.0.2.50 blocked=false", nasLog, ok)
+	}
+	grafLog, ok := byDomain["grafana.apps.lan"]
+	if !ok || grafLog.Upstream != "local-record" || grafLog.Answer != "10.0.2.60" || grafLog.Blocked {
+		t.Fatalf("grafana.apps.lan log = %+v (found=%v), want upstream=local-record answer=10.0.2.60 blocked=false", grafLog, ok)
 	}
 }
 
