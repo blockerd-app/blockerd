@@ -18,6 +18,7 @@ import Alerts from './pages/Alerts'
 import CachePanel from './pages/CachePanel'
 import MyRules from './pages/MyRules'
 import Modal from './components/Modal'
+import Select from './components/Select'
 import ThemePalettePicker from './components/ThemePalettePicker'
 import Transfer from './pages/Transfer'
 import { proExt } from '@pro-ext'
@@ -489,21 +490,18 @@ export default function App() {
             <div className="pause-controls">
               {on ? (
                 <>
-                  <div className="select-with-icon">
-                    <Clock size={13} className="select-icon" />
-                    <select
-                      aria-label="Pause duration"
-                      className="pause-select"
-                      value={pause}
-                      onChange={(e) => setPause(Number(e.target.value))}
-                    >
-                      {PAUSES.map(([label, sec]) => (
-                        <option key={sec} value={sec}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <Select
+                    size="header"
+                    ariaLabel="Pause duration"
+                    prefix={<Clock size={13} />}
+                    className="pause-select-wrap"
+                    value={String(pause)}
+                    onChange={(v) => setPause(Number(v))}
+                    options={PAUSES.map(([label, sec]) => ({
+                      value: String(sec),
+                      label,
+                    }))}
+                  />
                   <button
                     className="btn btn-pause"
                     disabled={toggle.isPending}

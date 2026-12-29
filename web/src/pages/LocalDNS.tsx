@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, LocalDNSConfig, LocalDNSRecord } from "../api";
 import { useToast } from "../components/Toast";
+import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
 import ForwardingRules from "../components/ForwardingRules";
 import { Globe, Plus, Search, Trash2, Save, Info, X } from "lucide-react";
@@ -241,17 +242,18 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                   </div>
                   <div className="form-field">
                     <label htmlFor="ldns-type">Type</label>
-                    <select
+                    <Select
                       id="ldns-type"
-                      className="select-input"
+                      ariaLabel="Record type"
                       value={recType}
-                      onChange={(e) => setRecType(e.target.value as RecordType)}
+                      onChange={(v) => setRecType(v as RecordType)}
                       disabled={addRecord.isPending}
-                    >
-                      <option value="A">A (IPv4)</option>
-                      <option value="AAAA">AAAA (IPv6)</option>
-                      <option value="CNAME">CNAME (Alias)</option>
-                    </select>
+                      options={[
+                        { value: "A", label: "A (IPv4)" },
+                        { value: "AAAA", label: "AAAA (IPv6)" },
+                        { value: "CNAME", label: "CNAME (Alias)" },
+                      ]}
+                    />
                   </div>
                   <div className="form-field">
                     <label htmlFor="ldns-val">Target</label>
@@ -352,20 +354,20 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                       </button>
                     )}
                   </div>
-                  <select
-                    className="select-input"
+                  <Select
+                    ariaLabel="Filter by record type"
                     value={typeFilter}
-                    onChange={(e) => {
-                      setTypeFilter(e.target.value as "ALL" | RecordType);
+                    onChange={(v) => {
+                      setTypeFilter(v as "ALL" | RecordType);
                       pager.resetPage();
                     }}
-                    aria-label="Filter by record type"
-                  >
-                    <option value="ALL">All Types</option>
-                    <option value="A">A (IPv4)</option>
-                    <option value="AAAA">AAAA (IPv6)</option>
-                    <option value="CNAME">CNAME</option>
-                  </select>
+                    options={[
+                      { value: "ALL", label: "All Types" },
+                      { value: "A", label: "A (IPv4)" },
+                      { value: "AAAA", label: "AAAA (IPv6)" },
+                      { value: "CNAME", label: "CNAME" },
+                    ]}
+                  />
                   {!readOnly && !showAddRecord && (
                     <button
                       type="button"
@@ -380,15 +382,15 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
               </div>
 
               <div className="table-responsive">
-                <table className="modern-table">
+                <table className="modern-table fixed-table">
                   <thead>
                     <tr>
-                      <th>Domain</th>
-                      <th>Type</th>
-                      <th>Target</th>
-                      <th>TTL</th>
-                      <th>Note</th>
-                      {!readOnly && <th className="text-right">Actions</th>}
+                      <th className="col-fluid">Domain</th>
+                      <th className="col-fluid-md">Target</th>
+                      <th className="col-fluid-sm">Note</th>
+                      <th className="col-qtype">Type</th>
+                      <th className="col-ttl-sm">TTL</th>
+                      {!readOnly && <th className="col-actions-1 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -409,21 +411,23 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                     ) : (
                       pager.pageItems.map((rec) => (
                         <tr key={rec.id}>
-                          <td className="domain cell-domain">
+                          <td className="domain cell-domain col-fluid" title={rec.name}>
                             <code>{rec.name}</code>
                           </td>
-                          <td>
+                          <td className="cell-domain col-fluid-md" title={rec.value}>
+                            <code>{rec.value}</code>
+                          </td>
+                          <td className="local-dns-muted col-fluid-sm" title={rec.comment || ""}>
+                            {rec.comment || "—"}
+                          </td>
+                          <td className="col-qtype">
                             <span className={`qtype-badge local-dns-type-${rec.type.toLowerCase()}`}>
                               {rec.type}
                             </span>
                           </td>
-                          <td className="cell-domain">
-                            <code>{rec.value}</code>
-                          </td>
-                          <td className="local-dns-muted">{rec.ttl ?? 300}s</td>
-                          <td className="local-dns-muted">{rec.comment || "—"}</td>
+                          <td className="local-dns-muted col-ttl-sm">{rec.ttl ?? 300}s</td>
                           {!readOnly && (
-                            <td className="text-right">
+                            <td className="col-actions-1 text-right">
                               <button
                                 type="button"
                                 className="btn-icon-table ghost"

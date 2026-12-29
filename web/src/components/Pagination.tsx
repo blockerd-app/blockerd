@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import Select from './Select'
 
 export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 
@@ -149,21 +150,21 @@ export default function Pagination({
             ? `Showing ${first.toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}${capped ? '+' : ''}`
             : `0 of ${total.toLocaleString()}`}
         </span>
-        <label className="pager-size">
+        <div className="pager-size">
           <span>Rows per page</span>
-          <select
-            className="select-input pager-size-select"
-            aria-label="Rows per page"
-            value={pageSize}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-          >
-            {pageSizeOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select
+            size="sm"
+            searchable={false}
+            className="pager-size-select"
+            ariaLabel="Rows per page"
+            value={String(pageSize)}
+            onChange={(v) => onPageSizeChange(Number(v))}
+            options={pageSizeOptions.map((opt) => ({
+              value: String(opt),
+              label: String(opt),
+            }))}
+          />
+        </div>
       </div>
 
       <div className="pages" role="navigation" aria-label="Pagination">

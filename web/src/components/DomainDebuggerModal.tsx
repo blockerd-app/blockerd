@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import Modal from './Modal'
+import Select from './Select'
 import DomainDebuggerView from './DomainDebuggerView'
 import { RefreshCw } from 'lucide-react'
 
@@ -48,21 +49,19 @@ export default function DomainDebuggerModal({
 
   const headerActions = (
     <>
-      <label className="dbg-header-record">
+      <div className="dbg-header-record">
         <span>Record</span>
-        <select
-          className="select-input dbg-qtype-select"
-          aria-label="DNS record type"
+        <Select
+          size="sm"
+          searchable={false}
+          align="right"
+          className="dbg-qtype-select"
+          ariaLabel="DNS record type"
           value={qtype}
-          onChange={(e) => setQtype(e.target.value)}
-        >
-          {QTYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={setQtype}
+          options={QTYPES.map((t) => ({ value: t, label: t }))}
+        />
+      </div>
       <button
         type="button"
         className="btn btn-sm btn-secondary dbg-retest-btn-labeled"

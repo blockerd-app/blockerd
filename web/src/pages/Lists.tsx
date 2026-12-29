@@ -107,14 +107,14 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
       ) : (
         <>
           <div className="table-responsive" style={{ marginTop: 16 }}>
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
               <thead>
                 <tr>
-                  <th style={{ width: 68 }}>Enabled</th>
-                  <th>Feed Source URL</th>
-                  <th className="num">Rules</th>
-                  <th>Last Synchronized</th>
-                  <th className="text-right">Actions</th>
+                  <th className="col-toggle">Enabled</th>
+                  <th className="col-fluid">Feed Source URL</th>
+                  <th className="col-num num">Rules</th>
+                  <th className="col-time-lg">Last Synchronized</th>
+                  <th className="col-actions-1 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -122,7 +122,7 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
                   const isToggling = toggle.isPending && toggle.variables?.id === l.id
                   return (
                   <tr key={l.id}>
-                    <td>
+                    <td className="col-toggle">
                       <button
                         type="button"
                         role="switch"
@@ -135,7 +135,7 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
                         <span className="switch-thumb" />
                       </button>
                     </td>
-                    <td className="domain cell-domain">
+                    <td className="domain cell-domain col-fluid" title={l.url}>
                       <code>{l.url}</code>
                       {l.enabled && l.error && (
                         <div className="error" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -144,11 +144,11 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
                         </div>
                       )}
                     </td>
-                    <td className="num">{l.count.toLocaleString()}</td>
-                    <td className="cell-time">
+                    <td className="col-num num">{l.count.toLocaleString()}</td>
+                    <td className="col-time-lg cell-time">
                       {l.updated ? new Date(l.updated * 1000).toLocaleString() : 'Not downloaded yet'}
                     </td>
-                    <td className="text-right">
+                    <td className="col-actions-1 text-right">
                       {!readOnly && (
                         <button
                           className="btn-icon-table ghost"

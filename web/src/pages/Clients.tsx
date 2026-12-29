@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Category, CategoryUpdate, Client, ClientGroup, Rule } from "../api";
 import { useToast } from "../components/Toast";
 import Modal from "../components/Modal";
+import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
 import ClientGroupsPanel from "../components/ClientGroupsPanel";
 import DeviceIcon, { deviceTypeLabel } from "../components/DeviceIcon";
@@ -622,14 +623,15 @@ function ClientManageModal({
                     }
                   }}
                 />
-                <select
-                  className="select-input"
+                <Select
+                  ariaLabel="Rule action"
                   value={ruleKind}
-                  onChange={(e) => setRuleKind(e.target.value as "deny" | "allow")}
-                >
-                  <option value="deny">Deny (Block)</option>
-                  <option value="allow">Allow (Whitelist)</option>
-                </select>
+                  onChange={(v) => setRuleKind(v as "deny" | "allow")}
+                  options={[
+                    { value: "deny", label: "Deny (Block)" },
+                    { value: "allow", label: "Allow (Whitelist)" },
+                  ]}
+                />
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -1468,20 +1470,20 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
                 >
                   <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Devices Waiting for Approval</h3>
                   <div className="table-responsive">
-                    <table className="modern-table clients-table">
+                    <table className="modern-table fixed-table clients-table">
                       <tbody>
                         {pending.data.map((p) => (
                           <tr key={p.id}>
-                            <td>
+                            <td className="col-fluid" title={p.name || p.id}>
                               <strong>{p.name || p.id}</strong>
                             </td>
-                            <td>
+                            <td className="col-client">
                               <code>{p.ip}</code>
                             </td>
-                            <td className="cell-time">
+                            <td className="col-time cell-time">
                               {new Date(p.at * 1000).toLocaleTimeString()}
                             </td>
-                            <td className="text-right">
+                            <td className="col-actions-4 text-right">
                               <button
                                 className="btn btn-sm btn-primary"
                                 onClick={() => decide.mutate({ id: p.id, ok: true })}
@@ -1518,13 +1520,13 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
               ) : (
                 <>
                   <div className="table-responsive">
-                    <table className="modern-table clients-table">
+                    <table className="modern-table fixed-table clients-table">
                       <thead>
                         <tr>
-                          <th>Device</th>
-                          <th>Policy</th>
-                          <th>Last Active</th>
-                          <th className="text-right">Actions</th>
+                          <th className="col-fluid">Device</th>
+                          <th className="col-scope">Policy</th>
+                          <th className="col-time">Last Active</th>
+                          <th className="col-actions-3 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody>

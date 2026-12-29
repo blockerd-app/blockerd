@@ -177,6 +177,7 @@ export default function DatePicker({
             role="dialog"
             aria-label="Choose date"
             style={{ top: pos.top, left: pos.left }}
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="date-picker-head">
               <button

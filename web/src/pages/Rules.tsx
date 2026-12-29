@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Client, Rule } from "../api";
 import { useToast } from "../components/Toast";
+import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
 import {
   SlidersHorizontal,
@@ -373,24 +374,25 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
               }
             }}
           />
-          <select
-            className="select-input"
-            aria-label="Rule action"
+          <Select
+            ariaLabel="Rule action"
             value={kind}
-            onChange={(e) => setKind(e.target.value as Rule["kind"])}
-          >
-            <option value="deny">Deny</option>
-            <option value="allow">Allow</option>
-          </select>
+            onChange={(v) => setKind(v as Rule["kind"])}
+            options={[
+              { value: "deny", label: "Deny" },
+              { value: "allow", label: "Allow" },
+            ]}
+          />
           {!standalone && (
-            <select
-              className="select-input"
+            <Select
+              ariaLabel="Rule scope"
               value={all ? "all" : "some"}
-              onChange={(e) => setAll(e.target.value === "all")}
-            >
-              <option value="all">For all clients</option>
-              <option value="some">For selected clients</option>
-            </select>
+              onChange={(v) => setAll(v === "all")}
+              options={[
+                { value: "all", label: "For all clients" },
+                { value: "some", label: "For selected clients" },
+              ]}
+            />
           )}
           <button
             className="btn btn-primary"
@@ -478,61 +480,61 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
               </div>
 
               {!standalone && (
-                <select
-                  aria-label="Filter by client"
+                <Select
+                  ariaLabel="Filter by client"
                   value={clientFilter}
-                  onChange={(e) => {
-                    handleClientFilterChange(e.target.value);
+                  onChange={(v) => {
+                    handleClientFilterChange(v);
                     pager.resetPage();
                   }}
-                  className="select-input"
-                >
-                  <option value="">All Clients &amp; Global</option>
-                  <option value="__global__">Global Rules Only</option>
-                  {list.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.online ? "Online" : "Offline"})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All Clients & Global" },
+                    { value: "__global__", label: "Global Rules Only" },
+                    ...list.map((c) => ({
+                      value: c.id,
+                      label: `${c.name} (${c.online ? "Online" : "Offline"})`,
+                    })),
+                  ]}
+                />
               )}
 
-              <select
+              <Select
+                ariaLabel="Filter by action"
                 value={actionFilter}
-                onChange={(e) => {
-                  setActionFilter(e.target.value);
+                onChange={(v) => {
+                  setActionFilter(v);
                   pager.resetPage();
                 }}
-                className="select-input"
-              >
-                <option value="">All Actions</option>
-                <option value="allow">Allow</option>
-                <option value="deny">Deny</option>
-              </select>
+                options={[
+                  { value: "", label: "All Actions" },
+                  { value: "allow", label: "Allow" },
+                  { value: "deny", label: "Deny" },
+                ]}
+              />
             </div>
           </div>
 
           <div className="table-responsive">
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
             <thead>
               <tr>
-                <th>Pattern</th>
-                <th>Type</th>
-                <th>Action</th>
-                {!standalone && <th>Applies to</th>}
-                <th className="text-right">Actions</th>
+                <th className="col-fluid">Pattern</th>
+                <th className="col-type">Type</th>
+                <th className="col-badge">Action</th>
+                {!standalone && <th className="col-scope">Applies to</th>}
+                <th className="col-actions-1 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {pager.pageItems.map((r) => (
                 <tr key={r.id}>
-                  <td className="domain cell-domain">
+                  <td className="domain cell-domain col-fluid" title={r.domain}>
                     <code>{r.domain}</code>
                   </td>
-                  <td>
+                  <td className="col-type">
                     <span className="qtype-badge">{typeOf(r.domain)}</span>
                   </td>
-                  <td>
+                  <td className="col-badge">
                     {r.kind === "allow" ? (
                       <span className="badge badge-allow">Allow</span>
                     ) : (
@@ -540,11 +542,11 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
                     )}
                   </td>
                   {!standalone && (
-                    <td>
+                    <td className="col-scope">
                       <Scope rule={r} clients={list} patch={(b) => patch.mutate({ id: r.id, b })} />
                     </td>
                   )}
-                  <td className="text-right">
+                  <td className="col-actions-1 text-right">
                     {!readOnly && (
                       <button
                         className="btn-icon-table ghost"

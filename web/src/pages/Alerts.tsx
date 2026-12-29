@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import Select from '../components/Select'
 import {
   Bell,
   CheckCircle2,
@@ -352,30 +353,29 @@ export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
           <p className="empty">No alerts have been delivered since the server started.</p>
         ) : (
           <div className="table-responsive">
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>Webhook</th>
-                  <th>Event</th>
-                  <th>Status</th>
-                  <th className="text-right">Latency</th>
+                  <th className="col-fluid">Webhook</th>
+                  <th className="col-event">Event</th>
+                  <th className="col-status">Status</th>
+                  <th className="col-num text-right">Latency</th>
+                  <th className="col-time text-right">Time</th>
                 </tr>
               </thead>
               <tbody>
                 {deliveries.map((d, i) => (
                   <tr key={`${d.time}-${d.webhook_id}-${i}`}>
-                    <td className="cell-time">{new Date(d.time * 1000).toLocaleTimeString()}</td>
-                    <td>
+                    <td className="col-fluid" title={`${d.webhook_name} (${PROVIDER_LABELS[d.provider] || d.provider})`}>
                       <strong>{d.webhook_name}</strong>{' '}
                       <span className="hint" style={{ fontSize: 11.5 }}>
                         ({PROVIDER_LABELS[d.provider] || d.provider})
                       </span>
                     </td>
-                    <td>
+                    <td className="col-event">
                       <span className="alert-event-pill">{EVENT_LABELS[d.event] || d.event}</span>
                     </td>
-                    <td>
+                    <td className="col-status">
                       {d.ok ? (
                         <span className="badge badge-allow" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <CheckCircle2 size={12} />
@@ -388,7 +388,8 @@ export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
                         </span>
                       )}
                     </td>
-                    <td className="text-right cell-time">{d.latency_ms} ms</td>
+                    <td className="col-num text-right cell-time">{d.latency_ms} ms</td>
+                    <td className="col-time text-right cell-time">{new Date(d.time * 1000).toLocaleTimeString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -417,17 +418,12 @@ export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
             </div>
             <div className="form-field">
               <label>Provider</label>
-              <select
-                className="select-input"
+              <Select
+                ariaLabel="Alert provider"
                 value={draft.provider}
-                onChange={(e) => setDraft({ ...draft, provider: e.target.value as AlertProvider })}
-              >
-                {PROVIDERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setDraft({ ...draft, provider: v as AlertProvider })}
+                options={PROVIDERS.map((p) => ({ value: p.id, label: p.label }))}
+              />
             </div>
           </div>
 

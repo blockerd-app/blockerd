@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, Rule } from '../api'
 import { useToast } from '../components/Toast'
+import Select from '../components/Select'
 import Pagination, { useClientPagination } from '../components/Pagination'
 import { ShieldCheck, Plus, Trash2, Globe, Laptop } from 'lucide-react'
 
@@ -70,14 +71,15 @@ export default function MyRules() {
             }
           }}
         />
-        <select
-          className="select-input"
+        <Select
+          ariaLabel="Rule action"
           value={kind}
-          onChange={(e) => setKind(e.target.value as Rule['kind'])}
-        >
-          <option value="deny">Block</option>
-          <option value="allow">Allow</option>
-        </select>
+          onChange={(v) => setKind(v as Rule['kind'])}
+          options={[
+            { value: 'deny', label: 'Block' },
+            { value: 'allow', label: 'Allow' },
+          ]}
+        />
         <button
           className="btn btn-primary"
           disabled={!domain.trim() || add.isPending}
@@ -96,29 +98,29 @@ export default function MyRules() {
       ) : (
         <>
           <div className="table-responsive" style={{ marginTop: 16 }}>
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
               <thead>
                 <tr>
-                  <th>Pattern</th>
-                  <th>Action</th>
-                  <th>Managed By</th>
-                  <th className="text-right">Actions</th>
+                  <th className="col-fluid">Pattern</th>
+                  <th className="col-badge">Action</th>
+                  <th className="col-managed">Managed By</th>
+                  <th className="col-actions-1 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {pager.pageItems.map((r) => (
                   <tr key={r.id}>
-                    <td className="domain cell-domain">
+                    <td className="domain cell-domain col-fluid" title={r.domain}>
                       <code>{r.domain}</code>
                     </td>
-                    <td>
+                    <td className="col-badge">
                       {r.kind === 'allow' ? (
                         <span className="badge badge-allow">Allow</span>
                       ) : (
                         <span className="badge badge-block">Block</span>
                       )}
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td className="col-managed" style={{ whiteSpace: 'nowrap' }}>
                       {r.global ? (
                         <span
                           className="badge badge-neutral"
@@ -137,7 +139,7 @@ export default function MyRules() {
                         </span>
                       )}
                     </td>
-                    <td className="text-right">
+                    <td className="col-actions-1 text-right">
                       {!r.global && (
                         <button
                           className="btn-icon-table ghost"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../api'
+import Select from '../components/Select'
 import DomainDebuggerView from '../components/DomainDebuggerView'
 import { SearchCode, Search, RefreshCw } from 'lucide-react'
 
@@ -119,47 +120,43 @@ export default function DomainDebugger({
           </div>
 
           {!standalone && clientsQ.isSuccess && (
-            <select
-              className="select-input dbg-client-select"
-              aria-label="Test as client"
+            <Select
+              className="dbg-client-select"
+              ariaLabel="Test as client"
               value={client}
-              onChange={(e) => {
-                setClient(e.target.value)
+              onChange={(v) => {
+                setClient(v)
                 if (submitted?.domain) {
                   setSubmitted((prev) =>
-                    prev ? { ...prev, client: e.target.value, seq: prev.seq + 1 } : null,
+                    prev ? { ...prev, client: v, seq: prev.seq + 1 } : null,
                   )
                 }
               }}
-            >
-              <option value="">Global (Any Client)</option>
-              {(clientsQ.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.online ? 'Online' : 'Offline'})
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: 'Global (Any Client)' },
+                ...(clientsQ.data ?? []).map((c) => ({
+                  value: c.id,
+                  label: `${c.name} (${c.online ? 'Online' : 'Offline'})`,
+                })),
+              ]}
+            />
           )}
 
-          <select
-            className="select-input dbg-qtype-select"
-            aria-label="DNS record type"
+          <Select
+            className="dbg-qtype-select"
+            ariaLabel="DNS record type"
+            searchable={false}
             value={qtype}
-            onChange={(e) => {
-              setQtype(e.target.value)
+            onChange={(v) => {
+              setQtype(v)
               if (submitted?.domain) {
                 setSubmitted((prev) =>
-                  prev ? { ...prev, qtype: e.target.value, seq: prev.seq + 1 } : null,
+                  prev ? { ...prev, qtype: v, seq: prev.seq + 1 } : null,
                 )
               }
             }}
-          >
-            {QTYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            options={QTYPES.map((t) => ({ value: t, label: t }))}
+          />
 
           <button
             type="submit"

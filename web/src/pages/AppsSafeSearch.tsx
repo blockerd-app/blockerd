@@ -89,6 +89,7 @@ export default function AppsSafeSearch({
   const [draftGlobal, setDraftGlobal] = useState(true)
   const [draftGroups, setDraftGroups] = useState<string[]>([])
   const [draftClients, setDraftClients] = useState<string[]>([])
+  const [scopeDeviceFilter, setScopeDeviceFilter] = useState('')
 
   const updateService = useMutation({
     mutationFn: (v: {
@@ -136,6 +137,7 @@ export default function AppsSafeSearch({
     setDraftGlobal(t.global)
     setDraftGroups([...t.group_ids])
     setDraftClients([...t.client_ids])
+    setScopeDeviceFilter('')
   }
 
   const toggleId = (list: string[], id: string, setter: (v: string[]) => void) => {
@@ -185,7 +187,21 @@ export default function AppsSafeSearch({
       if (groupFilter !== 'All' && s.group !== groupFilter) return false
       if (onlyBlocked && !s.enabled) return false
       if (!q) return true
-      return (
+      const filteredScopeClients = useMemo(() => {
+    const q = scopeDeviceFilter.trim().toLowerCase()
+    const sorted = [...clients].sort(
+      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
+    )
+    if (!q) return sorted
+    return sorted.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
+    )
+  }, [clients, scopeDeviceFilter])
+
+  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
+  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
+
+  return (
         s.name.toLowerCase().includes(q) ||
         s.group.toLowerCase().includes(q) ||
         s.description.toLowerCase().includes(q) ||
@@ -193,6 +209,20 @@ export default function AppsSafeSearch({
       )
     })
   }, [services, groupFilter, onlyBlocked, search])
+
+  const filteredScopeClients = useMemo(() => {
+    const q = scopeDeviceFilter.trim().toLowerCase()
+    const sorted = [...clients].sort(
+      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
+    )
+    if (!q) return sorted
+    return sorted.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
+    )
+  }, [clients, scopeDeviceFilter])
+
+  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
+  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
 
   return (
     <div className="apps-page">
@@ -220,7 +250,21 @@ export default function AppsSafeSearch({
           {safeEngines.map((eng: SafeSearchEngine) => {
             const busy = updateSafeSearch.isPending && updateSafeSearch.variables?.id === eng.id
             const scopeTxt = scopeSummary(eng, groupById, clientById)
-            return (
+            const filteredScopeClients = useMemo(() => {
+    const q = scopeDeviceFilter.trim().toLowerCase()
+    const sorted = [...clients].sort(
+      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
+    )
+    if (!q) return sorted
+    return sorted.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
+    )
+  }, [clients, scopeDeviceFilter])
+
+  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
+  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
+
+  return (
               <div key={eng.id} className={`ss-card ${eng.enabled ? 'enabled' : ''}`}>
                 <div className="ss-card-top">
                   <div className="ss-card-head">
@@ -426,7 +470,21 @@ export default function AppsSafeSearch({
               const Icon = GROUP_ICONS[svc.group] ?? Smartphone
               const busy = updateService.isPending && updateService.variables?.id === svc.id
               const scopeTxt = scopeSummary(svc, groupById, clientById)
-              return (
+              const filteredScopeClients = useMemo(() => {
+    const q = scopeDeviceFilter.trim().toLowerCase()
+    const sorted = [...clients].sort(
+      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
+    )
+    if (!q) return sorted
+    return sorted.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
+    )
+  }, [clients, scopeDeviceFilter])
+
+  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
+  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
+
+  return (
                 <div key={svc.id} className={`app-card ${svc.enabled ? 'enabled' : ''}`}>
                   <div className="app-card-top">
                     <div className={`category-card-icon ${svc.enabled ? 'blocked' : ''}`}>
@@ -502,89 +560,214 @@ export default function AppsSafeSearch({
       {/* Scope Picker Modal */}
       <Modal
         isOpen={!!scopeTarget}
-        onClose={() => setScopeTarget(null)}
-        title={scopeTarget ? `Scope — ${scopeTarget.name}` : 'Scope'}
-        maxWidth="560px"
-        maxHeight="75vh"
+        onClose={() => !isSavingScope && setScopeTarget(null)}
+        title={scopeTarget ? scopeTarget.name : 'Scope'}
+        subtitle={
+          scopeTarget
+            ? scopeTarget.kind === 'service'
+              ? 'Choose which groups or devices this app block applies to'
+              : 'Choose which groups or devices this SafeSearch policy applies to'
+            : undefined
+        }
+        maxWidth="580px"
+        maxHeight="84vh"
+        bodyClassName="modal-body-sticky"
       >
         {scopeTarget && (
-          <div className="grp-modal-form">
-            <label className="checkbox-chip">
-              <input
-                type="checkbox"
-                checked={draftGlobal}
-                onChange={(e) => setDraftGlobal(e.target.checked)}
-              />
-              <span>Apply to all devices on the network</span>
-            </label>
-
-            {!draftGlobal && (
-              <div className="sched-targets-grid">
-                <div>
-                  <div className="sched-sub-label">
-                    <Users size={12} /> Client Groups ({draftGroups.length})
-                  </div>
-                  {groups.length === 0 ? (
-                    <p className="hint" style={{ margin: 0 }}>
-                      No groups yet — create groups in the Clients tab.
-                    </p>
-                  ) : (
-                    <div className="grp-cat-chips">
-                      {groups.map((g) => (
-                        <button
-                          key={g.id}
-                          type="button"
-                          className={`grp-cat-chip ${draftGroups.includes(g.id) ? 'active' : ''}`}
-                          onClick={() => toggleId(draftGroups, g.id, setDraftGroups)}
-                        >
-                          <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
-                          <span>{g.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="sched-sub-label">
-                    <Laptop size={12} /> Individual Devices ({draftClients.length})
-                  </div>
-                  {clients.length === 0 ? (
-                    <p className="hint" style={{ margin: 0 }}>
-                      No devices detected yet.
-                    </p>
-                  ) : (
-                    <div className="grp-checklist" style={{ maxHeight: 170 }}>
-                      {clients.map((c) => (
-                        <label key={c.id} className="grp-check-item">
-                          <input
-                            type="checkbox"
-                            checked={draftClients.includes(c.id)}
-                            onChange={() => toggleId(draftClients, c.id, setDraftClients)}
-                          />
-                          <span className="grp-check-name">{c.name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setScopeTarget(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={updateService.isPending || updateSafeSearch.isPending}
-                onClick={saveScope}
+          <div className="modal-sticky-form">
+            <div className="modal-scroll-area scope-modal-body">
+              <div
+                className={`scope-global-toggle ${draftGlobal ? 'active' : ''}`}
+                onClick={() => setDraftGlobal(!draftGlobal)}
               >
-                {draftGlobal || draftGroups.length > 0 || draftClients.length > 0
-                  ? 'Apply Scope'
-                  : 'Turn Off'}
-              </button>
+                <Globe size={18} className="scope-global-icon" />
+                <div className="scope-global-text">
+                  <strong>Apply to all devices on the network</strong>
+                  <span>
+                    {draftGlobal
+                      ? 'Active network-wide — switch off to limit to specific groups or devices'
+                      : 'Switch on to apply globally instead of specific groups or devices'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draftGlobal}
+                  aria-label="Apply to all devices on the network"
+                  className={`switch-toggle ${draftGlobal ? 'on' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setDraftGlobal(!draftGlobal)
+                  }}
+                >
+                  <span className="switch-thumb" />
+                </button>
+              </div>
+
+              <div className={`scope-targets-wrap ${draftGlobal ? 'is-disabled' : ''}`} aria-disabled={draftGlobal}>
+                  <div className="scope-section">
+                    <div className="scope-section-head">
+                      <span className="scope-section-label">
+                        <Users size={13} />
+                        <span>Client Groups</span>
+                        <span className="grp-tab-count">{draftGroups.length}</span>
+                      </span>
+                      {groups.length > 1 && (
+                        <div className="imp-quick-actions">
+                          <button
+                            type="button"
+                            className="imp-text-btn"
+                            onClick={() => setDraftGroups(groups.map((g) => g.id))}
+                            disabled={draftGlobal || draftGroups.length === groups.length}
+                          >
+                            Select all
+                          </button>
+                          <span className="imp-dot-sep">·</span>
+                          <button
+                            type="button"
+                            className="imp-text-btn"
+                            onClick={() => setDraftGroups([])}
+                            disabled={draftGlobal || draftGroups.length === 0}
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {groups.length === 0 ? (
+                      <div className="imp-empty-state">
+                        No client groups yet — create groups under <strong>Clients → Client Groups</strong>.
+                      </div>
+                    ) : (
+                      <div className="grp-cat-chips">
+                        {groups.map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            disabled={draftGlobal}
+                            className={`grp-cat-chip ${draftGroups.includes(g.id) ? 'active' : ''}`}
+                            onClick={() => toggleId(draftGroups, g.id, setDraftGroups)}
+                          >
+                            <span className={`grp-dot grp-color-${g.color || 'periwinkle'}`} />
+                            <span>{g.name}</span>
+                            <span className="scope-chip-count">{g.clients.length}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="scope-section">
+                    <div className="scope-section-head">
+                      <span className="scope-section-label">
+                        <Laptop size={13} />
+                        <span>Individual Devices</span>
+                        <span className="grp-tab-count">{draftClients.length}</span>
+                      </span>
+                      {clients.length > 0 && (
+                        <div className="imp-quick-actions">
+                          <button
+                            type="button"
+                            className="imp-text-btn"
+                            onClick={() => setDraftClients(clients.map((c) => c.id))}
+                            disabled={draftGlobal || draftClients.length === clients.length}
+                          >
+                            Select all
+                          </button>
+                          <span className="imp-dot-sep">·</span>
+                          <button
+                            type="button"
+                            className="imp-text-btn"
+                            onClick={() => setDraftClients([])}
+                            disabled={draftGlobal || draftClients.length === 0}
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {clients.length > 5 && (
+                      <div className="search-input-wrapper">
+                        <Search size={14} className="search-icon" />
+                        <input
+                          type="text"
+                          className="search-input"
+                          placeholder="Filter devices by name or IP…"
+                          value={scopeDeviceFilter}
+                          disabled={draftGlobal}
+                          onChange={(e) => setScopeDeviceFilter(e.target.value)}
+                        />
+                        {scopeDeviceFilter && !draftGlobal && (
+                          <button
+                            type="button"
+                            className="clear-search-btn"
+                            aria-label="Clear filter"
+                            onClick={() => setScopeDeviceFilter('')}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {clients.length === 0 ? (
+                      <div className="imp-empty-state">No devices detected yet.</div>
+                    ) : filteredScopeClients.length === 0 ? (
+                      <div className="imp-empty-state">
+                        No devices match &ldquo;{scopeDeviceFilter}&rdquo;.
+                      </div>
+                    ) : (
+                      <div className="grp-checklist" style={{ maxHeight: 220 }}>
+                        {filteredScopeClients.map((c) => (
+                          <label key={c.id} className="grp-check-item">
+                            <input
+                              type="checkbox"
+                              disabled={draftGlobal}
+                              checked={draftClients.includes(c.id)}
+                              onChange={() => toggleId(draftClients, c.id, setDraftClients)}
+                            />
+                            <span
+                              className={`inline-status-dot ${c.online ? 'online' : 'offline'}`}
+                            />
+                            <span className="grp-check-name">{c.name}</span>
+                            {c.ips[0] && c.ips[0] !== c.name && (
+                              <code className="grp-check-ip">{c.ips[0]}</code>
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+              </div>
+            </div>
+
+            <div className="modal-footer-sticky">
+              <span className="modal-footer-meta">
+                {draftGlobal
+                  ? 'All devices on the network'
+                  : willEnableScope
+                    ? `${draftGroups.length} ${draftGroups.length === 1 ? 'group' : 'groups'} · ${draftClients.length} ${draftClients.length === 1 ? 'device' : 'devices'}`
+                    : 'No targets selected — policy will turn off'}
+              </span>
+              <div className="modal-footer-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setScopeTarget(null)}
+                  disabled={isSavingScope}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${willEnableScope ? 'btn-primary' : 'btn-danger'}`}
+                  disabled={isSavingScope}
+                  onClick={saveScope}
+                >
+                  {isSavingScope ? 'Saving…' : willEnableScope ? 'Apply Scope' : 'Turn Off'}
+                </button>
+              </div>
             </div>
           </div>
         )}

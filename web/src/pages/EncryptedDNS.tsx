@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import Select from '../components/Select'
 import {
   AlertTriangle,
   Check,
@@ -431,19 +432,18 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
 
                 <div className="form-field">
                   <label>TLS Certificate</label>
-                  <select
-                    className="select-input"
+                  <Select
+                    ariaLabel="TLS Certificate mode"
                     disabled={readOnly}
                     value={cfg.cert_mode}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, cert_mode: e.target.value as EncryptedCertMode })
-                    }
-                  >
-                    <option value="selfsigned">Self-Signed (LAN / Testing)</option>
-                    <option value="files">Certificate Files on Disk (certbot / acme.sh)</option>
-                    <option value="pem">Paste PEM Certificate &amp; Key</option>
-                    <option value="autocert">Let&apos;s Encrypt Automatic (Port 443)</option>
-                  </select>
+                    onChange={(v) => setCfg({ ...cfg, cert_mode: v as EncryptedCertMode })}
+                    options={[
+                      { value: 'selfsigned', label: 'Self-Signed (LAN / Testing)' },
+                      { value: 'files', label: 'Certificate Files on Disk (certbot / acme.sh)' },
+                      { value: 'pem', label: 'Paste PEM Certificate & Key' },
+                      { value: 'autocert', label: "Let's Encrypt Automatic (Port 443)" },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -608,15 +608,16 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
 
                 <div className="form-field enc-pqc-select">
                   <label>Key Exchange Mode</label>
-                  <select
-                    className="select-input"
+                  <Select
+                    ariaLabel="Key Exchange Mode"
                     disabled={readOnly}
                     value={cfg.pq_mode || 'hybrid'}
-                    onChange={(e) => setCfg({ ...cfg, pq_mode: e.target.value as PQMode })}
-                  >
-                    <option value="hybrid">Hybrid PQ + Fallback (Recommended)</option>
-                    <option value="strict">Strict PQ-Only (TLS 1.3 ML-KEM)</option>
-                  </select>
+                    onChange={(v) => setCfg({ ...cfg, pq_mode: v as PQMode })}
+                    options={[
+                      { value: 'hybrid', label: 'Hybrid PQ + Fallback (Recommended)' },
+                      { value: 'strict', label: 'Strict PQ-Only (TLS 1.3 ML-KEM)' },
+                    ]}
+                  />
                 </div>
               </div>
             </div>
@@ -716,14 +717,15 @@ export default function EncryptedDNS({ readOnly = false }: { readOnly?: boolean 
                 <div className="enc-block-row">
                   <div className="form-field">
                     <label>Protocol</label>
-                    <select
-                      className="select-input"
+                    <Select
+                      ariaLabel="Profile protocol"
                       value={mcProto}
-                      onChange={(e) => setMcProto(e.target.value as 'doh' | 'dot')}
-                    >
-                      <option value="doh">DNS-over-HTTPS (DoH)</option>
-                      <option value="dot">DNS-over-TLS (DoT)</option>
-                    </select>
+                      onChange={(v) => setMcProto(v as 'doh' | 'dot')}
+                      options={[
+                        { value: 'doh', label: 'DNS-over-HTTPS (DoH)' },
+                        { value: 'dot', label: 'DNS-over-TLS (DoT)' },
+                      ]}
+                    />
                   </div>
                   <div className="form-field">
                     <label>Profile Name</label>

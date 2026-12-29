@@ -5,6 +5,7 @@ import { api, LicenseStatus, Query, token } from '../api'
 import { useToast } from '../components/Toast'
 import { proExt } from '@pro-ext'
 import Modal from '../components/Modal'
+import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import Pagination, { usePageSize } from '../components/Pagination'
 import DomainDebuggerModal from '../components/DomainDebuggerModal'
@@ -475,38 +476,35 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
         </div>
 
         {portalClients && (
-          <select
-            aria-label="Client Filter"
-            className="select-input client-filter-select"
+          <Select
+            ariaLabel="Client Filter"
+            className="client-filter-select"
             value={clientFilter}
-            onChange={(e) => {
-              setClientFilter(e.target.value)
+            onChange={(v) => {
+              setClientFilter(v)
               setFresh([])
               setPage(1)
             }}
-          >
-            <option value="">All Clients</option>
-            {clientOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: 'All Clients' },
+              ...clientOptions,
+            ]}
+          />
         )}
 
-        <select
-          aria-label="Result Filter"
-          className="select-input"
+        <Select
+          ariaLabel="Result Filter"
           value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as '' | '1' | '0')
+          onChange={(v) => {
+            setStatus(v as '' | '1' | '0')
             setPage(1)
           }}
-        >
-          <option value="">All Results</option>
-          <option value="1">Blocked Only</option>
-          <option value="0">Allowed Only</option>
-        </select>
+          options={[
+            { value: '', label: 'All Results' },
+            { value: '1', label: 'Blocked Only' },
+            { value: '0', label: 'Allowed Only' },
+          ]}
+        />
 
         <button
           className={`btn ${live ? 'btn-secondary' : 'btn-primary'}`}
@@ -552,15 +550,15 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
       </div>
 
       <div className="table-responsive">
-        <table className="modern-table">
+        <table className="modern-table fixed-table">
           <thead>
             <tr>
-              <th>Time</th>
-              {!isClient && <th>Client</th>}
-              <th>Domain</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th className="text-right">Actions</th>
+              <th className="col-fluid">Domain</th>
+              {!isClient && <th className="col-client">Client</th>}
+              <th className="col-qtype">Type</th>
+              <th className="col-status">Status</th>
+              <th className="col-time">Time</th>
+              <th className="col-actions-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -569,9 +567,22 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
               const isCopied = copiedKey === rowKey
               return (
               <tr key={rowKey} className={r.blocked ? 'row-blocked' : ''}>
-                <td className="cell-time">{new Date(r.time).toLocaleTimeString()}</td>
+                <td className="domain cell-domain col-fluid" title={r.domain}>
+                  <div className="qlog-domain-wrap">
+                    <code>{r.domain}</code>
+                    <button
+                      type="button"
+                      className={`qlog-domain-copy ${isCopied ? 'copied' : ''}`}
+                      title={isCopied ? 'Copied!' : `Copy ${r.domain}`}
+                      aria-label={`Copy ${r.domain}`}
+                      onClick={() => copyDomain(rowKey, r.domain)}
+                    >
+                      {isCopied ? <Check size={13} /> : <Copy size={13} />}
+                    </button>
+                  </div>
+                </td>
                 {!isClient && (
-                <td className="cell-client">
+                <td className="cell-client col-client">
                   {portalClients ? (
                     (() => {
                       const cl = clientByIP[r.client]
@@ -606,27 +617,14 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                   )}
                 </td>
                 )}
-                <td className="domain cell-domain">
-                  <div className="qlog-domain-wrap">
-                    <code>{r.domain}</code>
-                    <button
-                      type="button"
-                      className={`qlog-domain-copy ${isCopied ? 'copied' : ''}`}
-                      title={isCopied ? 'Copied!' : `Copy ${r.domain}`}
-                      aria-label={`Copy ${r.domain}`}
-                      onClick={() => copyDomain(rowKey, r.domain)}
-                    >
-                      {isCopied ? <Check size={13} /> : <Copy size={13} />}
-                    </button>
-                  </div>
-                </td>
-                <td>
+                <td className="col-qtype">
                   <span className="qtype-badge">{r.qtype}</span>
                 </td>
-                <td>
+                <td className="col-status">
                   <QueryStatusCell row={r} />
                 </td>
-                <td className="text-right">
+                <td className="cell-time col-time">{new Date(r.time).toLocaleTimeString()}</td>
+                <td className="col-actions-3 text-right">
                   <div className="qlog-actions">
                     <button
                       type="button"
@@ -758,21 +756,21 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
               BlockerD automatically prunes query logs and threat events older than this window every 6 hours.
             </p>
             <div className="log-manage-row">
-              <select
-                className="select-input"
-                aria-label="Log retention period"
-                value={retainDays}
-                onChange={(e) => setRetainDays(Number(e.target.value))}
+              <Select
+                ariaLabel="Log retention period"
+                value={String(retainDays)}
+                onChange={(v) => setRetainDays(Number(v))}
                 disabled={saveRetention.isPending}
-              >
-                <option value={1}>1 day (24 hours)</option>
-                <option value={7}>7 days (1 week)</option>
-                <option value={14}>14 days (2 weeks)</option>
-                <option value={30}>30 days (1 month)</option>
-                <option value={90}>90 days (3 months)</option>
-                <option value={180}>180 days (6 months)</option>
-                <option value={365}>365 days (1 year)</option>
-              </select>
+                options={[
+                  { value: '1', label: '1 day (24 hours)' },
+                  { value: '7', label: '7 days (1 week)' },
+                  { value: '14', label: '14 days (2 weeks)' },
+                  { value: '30', label: '30 days (1 month)' },
+                  { value: '90', label: '90 days (3 months)' },
+                  { value: '180', label: '180 days (6 months)' },
+                  { value: '365', label: '365 days (1 year)' },
+                ]}
+              />
               <button
                 type="button"
                 className="btn btn-primary"

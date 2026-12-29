@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, LocalDNSConfig, LocalDNSForwardRule, LocalDNSTestResult } from "../api";
 import { useToast } from "./Toast";
+import Select from "./Select";
 
 type Draft = { id: string; name: string; zones: string; servers: string; enabled: boolean };
 
@@ -242,14 +243,14 @@ export default function ForwardingRules({
       )}
 
       <div className="table-responsive" style={{ marginTop: draft ? 16 : 4 }}>
-        <table className="modern-table cf-table">
+        <table className="modern-table fixed-table cf-table">
           <thead>
             <tr>
-              <th style={{ width: 70 }}>On</th>
-              <th>Rule</th>
-              <th>Domains / Subnets</th>
-              <th>DNS Servers</th>
-              <th className="text-right">Actions</th>
+              <th className="col-toggle">On</th>
+              <th className="col-fluid-sm">Rule</th>
+              <th className="col-fluid-wrap">Domains / Subnets</th>
+              <th className="col-fluid-md">DNS Servers</th>
+              <th className="col-actions-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -364,18 +365,17 @@ export default function ForwardingRules({
           aria-label="Name or IP to test"
           onChange={(e) => setTestName(e.target.value)}
         />
-        <select
-          className="select-input cf-test-type"
+        <Select
+          className="cf-test-type"
           value={testType}
-          aria-label="Record type"
-          onChange={(e) => setTestType(e.target.value)}
-        >
-          {["A", "AAAA", "CNAME", "PTR", "SRV", "TXT", "MX", "SOA"].map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
+          ariaLabel="Record type"
+          searchable={false}
+          onChange={setTestType}
+          options={["A", "AAAA", "CNAME", "PTR", "SRV", "TXT", "MX", "SOA"].map((t) => ({
+            value: t,
+            label: t,
+          }))}
+        />
         <button type="submit" className="btn btn-ghost" disabled={test.isPending || !testName.trim()}>
           {test.isPending ? "Testing…" : "Test"}
         </button>

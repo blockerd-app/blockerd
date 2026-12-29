@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, UpstreamsConfig } from "../api";
+import Modal from "../components/Modal";
 import { useToast } from "../components/Toast";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowRight,
   ArrowUp,
@@ -49,6 +51,7 @@ export default function Upstreams({ serverMode = false, onNavigate }: UpstreamsP
   const [editVal, setEditVal] = useState("");
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [overIdx, setOverIdx] = useState<number | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const q = useQuery({
     queryKey: ["upstreams"],
@@ -73,6 +76,7 @@ export default function Upstreams({ serverMode = false, onNavigate }: UpstreamsP
       qc.setQueryData(["upstreams"], data);
       qc.invalidateQueries({ queryKey: ["cache"] });
       setEditIdx(null);
+      setConfirmReset(false);
       toast.info("Restored default upstream DNS servers");
     },
     onError: (err: Error) => {
@@ -159,7 +163,7 @@ export default function Upstreams({ serverMode = false, onNavigate }: UpstreamsP
               type="button"
               className="btn btn-secondary"
               disabled={reset.isPending || save.isPending}
-              onClick={() => reset.mutate()}
+              onClick={() => setConfirmReset(true)}
               title={`Reset to startup defaults (${defaults.join(", ")})`}
             >
               <RotateCcw size={14} />
@@ -447,6 +451,54 @@ export default function Upstreams({ serverMode = false, onNavigate }: UpstreamsP
           </div>
         )}
       </section>
+
+      <Modal
+        isOpen={confirmReset}
+        onClose={() => !reset.isPending && setConfirmReset(false)}
+        title="Reset Upstream DNS Servers?"
+      >
+        <div className="confirm-dialog-content">
+          <div className="confirm-dialog-lead">
+            <div className="confirm-warning-icon">
+              <AlertTriangle size={26} color="var(--warning)" />
+            </div>
+            <p className="modal-description" style={{ margin: 0 }}>
+              This will replace your custom upstream list with the server&apos;s startup defaults and
+              flush the DNS cache:
+            </p>
+          </div>
+          <div className="upstream-reset-defaults">
+            {defaults.map((addr, idx) => (
+              <div key={addr} className="upstream-reset-row">
+                <span className="upstream-reset-rank">#{idx + 1}</span>
+                <span className="upstream-reset-addr">{addr}</span>
+                <span className={`badge ${idx === 0 ? "badge-allow" : "badge-neutral"}`}>
+                  {idx === 0 ? "Primary" : isDoH(addr) ? "DoH" : "Fallback"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setConfirmReset(false)}
+              disabled={reset.isPending}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => reset.mutate()}
+              disabled={reset.isPending}
+            >
+              <RotateCcw size={14} />
+              <span>{reset.isPending ? "Resetting…" : "Reset defaults"}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

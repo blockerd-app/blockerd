@@ -343,15 +343,15 @@ export default function Schedules({
       ) : (
         <>
           <div className="table-responsive" style={{ marginTop: 14 }}>
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
               <thead>
                 <tr>
-                  <th style={{ width: 68 }}>Enabled</th>
-                  <th>Schedule</th>
-                  <th>Window</th>
-                  <th>Applies To</th>
-                  <th>Action</th>
-                  {!readOnly && <th className="text-right">Actions</th>}
+                  <th className="col-toggle">Enabled</th>
+                  <th className="col-fluid">Schedule</th>
+                  <th className="col-window">Window</th>
+                  <th className="col-scope">Applies To</th>
+                  <th className="col-threat">Action</th>
+                  {!readOnly && <th className="col-actions-2 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody>

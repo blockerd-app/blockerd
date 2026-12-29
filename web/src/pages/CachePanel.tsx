@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '../api'
 import { useToast } from '../components/Toast'
 import Modal from '../components/Modal'
+import Select from '../components/Select'
 import Pagination, { usePageSize } from '../components/Pagination'
 import {
   Database,
@@ -372,52 +373,52 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                 )}
               </div>
 
-              <select
-                className="select-input"
-                aria-label="Filter by record type"
+              <Select
+                ariaLabel="Filter by record type"
                 value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value)
+                onChange={(v) => {
+                  setTypeFilter(v)
                   setPage(1)
                 }}
-              >
-                <option value="ALL">All Types</option>
-                <option value="A">A (IPv4)</option>
-                <option value="AAAA">AAAA (IPv6)</option>
-                <option value="HTTPS">HTTPS</option>
-                <option value="CNAME">CNAME</option>
-                <option value="TXT">TXT</option>
-                <option value="PTR">PTR</option>
-                <option value="NXDOMAIN">NXDOMAIN (Negative)</option>
-              </select>
+                options={[
+                  { value: 'ALL', label: 'All Types' },
+                  { value: 'A', label: 'A (IPv4)' },
+                  { value: 'AAAA', label: 'AAAA (IPv6)' },
+                  { value: 'HTTPS', label: 'HTTPS' },
+                  { value: 'CNAME', label: 'CNAME' },
+                  { value: 'TXT', label: 'TXT' },
+                  { value: 'PTR', label: 'PTR' },
+                  { value: 'NXDOMAIN', label: 'NXDOMAIN (Negative)' },
+                ]}
+              />
 
-              <select
-                className="select-input"
-                aria-label="Sort cached entries"
+              <Select
+                ariaLabel="Sort cached entries"
                 value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value as typeof sortBy)
+                onChange={(v) => {
+                  setSortBy(v as typeof sortBy)
                   setPage(1)
                 }}
-              >
-                <option value="hits">Most Hits</option>
-                <option value="ttl_asc">Expiring Soon</option>
-                <option value="ttl_desc">Longest TTL</option>
-                <option value="domain">Domain (A–Z)</option>
-              </select>
+                options={[
+                  { value: 'hits', label: 'Most Hits' },
+                  { value: 'ttl_asc', label: 'Expiring Soon' },
+                  { value: 'ttl_desc', label: 'Longest TTL' },
+                  { value: 'domain', label: 'Domain (A–Z)' },
+                ]}
+              />
             </div>
           </div>
 
           <div className="table-responsive">
-            <table className="modern-table">
+            <table className="modern-table fixed-table">
               <thead>
                 <tr>
-                  <th>Domain</th>
-                  <th>Type</th>
-                  <th>Cached Answers</th>
-                  <th className="num">Hits</th>
-                  <th>TTL Remaining</th>
-                  {!readOnly && <th className="text-right">Action</th>}
+                  <th className="col-fluid">Domain</th>
+                  <th className="col-fluid-md">Cached Answers</th>
+                  <th className="col-type">Type</th>
+                  <th className="col-num num">Hits</th>
+                  <th className="col-ttl">TTL Remaining</th>
+                  {!readOnly && <th className="col-actions-1 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -444,16 +445,10 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                     const isNX = row.rcode === 'NXDOMAIN'
                     return (
                       <tr key={`${row.domain}|${row.qtype}`}>
-                        <td className="domain cell-domain">
+                        <td className="domain cell-domain col-fluid" title={row.domain}>
                           <code>{row.domain}</code>
                         </td>
-                        <td>
-                          <div className="cache-type-cell">
-                            <span className="qtype-badge">{row.qtype}</span>
-                            {isNX && <span className="cache-nx-pill">NXDOMAIN</span>}
-                          </div>
-                        </td>
-                        <td>
+                        <td className="col-fluid-md">
                           {row.answers && row.answers.length > 0 ? (
                             <div className="cache-ans-chips">
                               {row.answers.slice(0, 3).map((a) => (
@@ -471,12 +466,18 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                             </span>
                           )}
                         </td>
-                        <td className="num">
+                        <td className="col-type">
+                          <div className="cache-type-cell">
+                            <span className="qtype-badge">{row.qtype}</span>
+                            {isNX && <span className="cache-nx-pill">NXDOMAIN</span>}
+                          </div>
+                        </td>
+                        <td className="col-num num">
                           <span className={`cache-hits-pill ${row.hits > 0 ? 'warm' : ''}`}>
                             {row.hits.toLocaleString()}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-ttl">
                           <div className="cache-ttl-cell">
                             <div className="cache-ttl-top">
                               <span className="cache-ttl-text">{formatTTL(row.ttl_sec)}</span>
@@ -539,13 +540,15 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
           title="Flush Entire DNS Cache?"
         >
           <div className="confirm-dialog-content">
-            <div className="confirm-warning-icon">
-              <AlertTriangle size={36} color="var(--block)" />
+            <div className="confirm-dialog-lead">
+              <div className="confirm-warning-icon">
+                <AlertTriangle size={26} color="var(--block)" />
+              </div>
+              <p className="modal-description" style={{ margin: 0 }}>
+                This will immediately evict all <strong>{entries.toLocaleString()}</strong> cached
+                DNS records. Subsequent queries will query upstream resolvers until the cache warms back up.
+              </p>
             </div>
-            <p>
-              This will immediately evict all <strong>{entries.toLocaleString()}</strong> cached
-              DNS records. Subsequent queries will query upstream resolvers until the cache warms back up.
-            </p>
             <div className="modal-actions">
               <button
                 className="btn btn-secondary"

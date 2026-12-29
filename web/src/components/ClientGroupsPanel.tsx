@@ -66,6 +66,7 @@ export default function ClientGroupsPanel({
   const [selectedClients, setSelectedClients] = useState<string[]>([])
   const [selectedCats, setSelectedCats] = useState<string[]>([])
   const [clientFilter, setClientFilter] = useState('')
+  const [modalTab, setModalTab] = useState<'devices' | 'categories'>('devices')
 
   const clientById = new Map(clients.map((c) => [c.id, c]))
   const catById = new Map(categories.map((c) => [c.id, c]))
@@ -113,6 +114,7 @@ export default function ClientGroupsPanel({
     const validCatIds = new Set(categories.map((c) => c.id))
     setSelectedCats((preset?.categories ?? []).filter((id) => validCatIds.has(id)))
     setClientFilter('')
+    setModalTab('devices')
     setModalOpen(true)
   }
 
@@ -124,6 +126,7 @@ export default function ClientGroupsPanel({
     setSelectedClients([...g.clients])
     setSelectedCats([...g.categories])
     setClientFilter('')
+    setModalTab('devices')
     setModalOpen(true)
   }
 
@@ -315,129 +318,230 @@ export default function ClientGroupsPanel({
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? `Edit Group — ${editing.name}` : 'Create Client Group'}
-        maxWidth="640px"
-        maxHeight="75vh"
+        maxWidth="660px"
+        maxHeight="84vh"
+        bodyClassName="modal-body-sticky"
       >
         <form
-          className="grp-modal-form"
+          className="modal-sticky-form"
           onSubmit={(e) => {
             e.preventDefault()
             if (name.trim()) save.mutate()
           }}
         >
-          <div className="grp-modal-row">
-            <div className="form-field" style={{ flex: 1 }}>
-              <label htmlFor="grp-name">Group Name</label>
-              <input
-                id="grp-name"
-                type="text"
-                className="form-input"
-                placeholder="e.g. Kids, IoT, Work, Guest"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+          <div className="modal-scroll-area grp-modal-body">
+            <div className="grp-modal-row">
+              <div className="form-field" style={{ flex: 1, minWidth: 220 }}>
+                <label htmlFor="grp-name">Group Name</label>
+                <input
+                  id="grp-name"
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Kids, IoT, Work, Guest"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-field">
+                <label>Badge Color</label>
+                <div className="grp-color-picker">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.label}
+                      aria-label={c.label}
+                      className={`grp-color-swatch grp-color-${c.id} ${color === c.id ? 'selected' : ''}`}
+                      onClick={() => setColor(c.id)}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="form-field">
-              <label>Badge Color</label>
-              <div className="grp-color-picker">
-                {COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    title={c.label}
-                    aria-label={c.label}
-                    className={`grp-color-swatch grp-color-${c.id} ${color === c.id ? 'selected' : ''}`}
-                    onClick={() => setColor(c.id)}
-                  />
-                ))}
-              </div>
+              <label htmlFor="grp-desc">Description (optional)</label>
+              <input
+                id="grp-desc"
+                type="text"
+                className="form-input"
+                placeholder="Short note about which devices belong here"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
             </div>
-          </div>
 
-          <div className="form-field">
-            <label htmlFor="grp-desc">Description (optional)</label>
-            <input
-              id="grp-desc"
-              type="text"
-              className="form-input"
-              placeholder="Short note about which devices belong here"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="form-field">
-            <label>Member Devices ({selectedClients.length} selected)</label>
-            {clients.length > 5 && (
-              <div className="search-input-wrapper" style={{ marginBottom: 8 }}>
-                <Search size={13} className="search-icon" />
-                <input
-                  type="text"
-                  className="search-input"
-                  placeholder="Filter devices…"
-                  value={clientFilter}
-                  onChange={(e) => setClientFilter(e.target.value)}
-                />
+            <div className="grp-modal-tabs-bar">
+              <div className="segmented-control grp-modal-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === 'devices'}
+                  className={`segment-btn ${modalTab === 'devices' ? 'active' : ''}`}
+                  onClick={() => setModalTab('devices')}
+                >
+                  <Laptop size={13} />
+                  <span>Member Devices</span>
+                  <span className="grp-tab-count">{selectedClients.length}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === 'categories'}
+                  className={`segment-btn ${modalTab === 'categories' ? 'active' : ''}`}
+                  onClick={() => setModalTab('categories')}
+                >
+                  <Layers size={13} />
+                  <span>Content Categories</span>
+                  <span className="grp-tab-count">{selectedCats.length}</span>
+                </button>
               </div>
-            )}
-            {clients.length === 0 ? (
-              <p className="hint">No devices detected yet. You can add devices to this group later.</p>
-            ) : (
-              <div className="grp-checklist">
-                {filteredModalClients.map((c) => (
-                  <label key={c.id} className="grp-check-item">
-                    <input
-                      type="checkbox"
-                      checked={selectedClients.includes(c.id)}
-                      onChange={() => toggleItem(selectedClients, c.id, setSelectedClients)}
-                    />
-                    <span className={`inline-status-dot ${c.online ? 'online' : 'offline'}`} />
-                    <span className="grp-check-name">{c.name}</span>
-                    {c.ips[0] && c.ips[0] !== c.name && (
-                      <code className="grp-check-ip">{c.ips[0]}</code>
-                    )}
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
 
-          <div className="form-field">
-            <label>Always-On Content Categories ({selectedCats.length} selected)</label>
-            <p className="hint" style={{ margin: '0 0 8px' }}>
-              These categories stay blocked 24/7 for every device in this group (without affecting
-              other devices). For time-window blocking, use <strong>Filtering → Schedules</strong>.
-            </p>
-            <div className="grp-cat-chips">
-              {categories.map((cat) => {
-                const active = selectedCats.includes(cat.id)
-                return (
+              {modalTab === 'devices' && clients.length > 0 && (
+                <div className="imp-quick-actions">
                   <button
-                    key={cat.id}
                     type="button"
-                    className={`grp-cat-chip ${active ? 'active' : ''}`}
-                    onClick={() => toggleItem(selectedCats, cat.id, setSelectedCats)}
+                    className="imp-text-btn"
+                    onClick={() => setSelectedClients(clients.map((c) => c.id))}
+                    disabled={selectedClients.length === clients.length}
                   >
-                    <span>{cat.name}</span>
+                    Select all
                   </button>
-                )
-              })}
+                  <span className="imp-dot-sep">·</span>
+                  <button
+                    type="button"
+                    className="imp-text-btn"
+                    onClick={() => setSelectedClients([])}
+                    disabled={selectedClients.length === 0}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+
+              {modalTab === 'categories' && categories.length > 0 && (
+                <div className="imp-quick-actions">
+                  <button
+                    type="button"
+                    className="imp-text-btn"
+                    onClick={() => setSelectedCats(categories.map((c) => c.id))}
+                    disabled={selectedCats.length === categories.length}
+                  >
+                    Select all
+                  </button>
+                  <span className="imp-dot-sep">·</span>
+                  <button
+                    type="button"
+                    className="imp-text-btn"
+                    onClick={() => setSelectedCats([])}
+                    disabled={selectedCats.length === 0}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
             </div>
+
+            {modalTab === 'devices' ? (
+              <div className="grp-tab-panel">
+                {clients.length > 5 && (
+                  <div className="search-input-wrapper">
+                    <Search size={14} className="search-icon" />
+                    <input
+                      type="text"
+                      className="search-input"
+                      placeholder="Filter devices by name or IP…"
+                      value={clientFilter}
+                      onChange={(e) => setClientFilter(e.target.value)}
+                    />
+                    {clientFilter && (
+                      <button
+                        type="button"
+                        className="clear-search-btn"
+                        aria-label="Clear filter"
+                        onClick={() => setClientFilter('')}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                )}
+                {clients.length === 0 ? (
+                  <p className="hint" style={{ margin: 0 }}>
+                    No devices detected yet. You can add devices to this group later.
+                  </p>
+                ) : filteredModalClients.length === 0 ? (
+                  <p className="hint" style={{ margin: 0 }}>
+                    No devices match &ldquo;{clientFilter}&rdquo;.
+                  </p>
+                ) : (
+                  <div className="grp-checklist">
+                    {filteredModalClients.map((c) => (
+                      <label key={c.id} className="grp-check-item">
+                        <input
+                          type="checkbox"
+                          checked={selectedClients.includes(c.id)}
+                          onChange={() => toggleItem(selectedClients, c.id, setSelectedClients)}
+                        />
+                        <span className={`inline-status-dot ${c.online ? 'online' : 'offline'}`} />
+                        <span className="grp-check-name">{c.name}</span>
+                        {c.ips[0] && c.ips[0] !== c.name && (
+                          <code className="grp-check-ip">{c.ips[0]}</code>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="grp-tab-panel">
+                <p className="hint" style={{ margin: 0 }}>
+                  Always-on categories stay blocked 24/7 for every device in this group. For
+                  time-window blocking, use <strong>Filtering → Schedules</strong>.
+                </p>
+                <div className="grp-cat-chips">
+                  {categories.map((cat) => {
+                    const active = selectedCats.includes(cat.id)
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className={`grp-cat-chip ${active ? 'active' : ''}`}
+                        onClick={() => toggleItem(selectedCats, cat.id, setSelectedCats)}
+                      >
+                        <span>{cat.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={!name.trim() || save.isPending}
-            >
-              {save.isPending ? 'Saving…' : editing ? 'Save Changes' : 'Create Group'}
-            </button>
+          <div className="modal-footer-sticky">
+            <span className="modal-footer-meta">
+              {selectedClients.length} {selectedClients.length === 1 ? 'device' : 'devices'} ·{' '}
+              {selectedCats.length} {selectedCats.length === 1 ? 'category' : 'categories'}
+            </span>
+            <div className="modal-footer-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setModalOpen(false)}
+                disabled={save.isPending}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!name.trim() || save.isPending}
+              >
+                {save.isPending ? 'Saving…' : editing ? 'Save Changes' : 'Create Group'}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>
