@@ -1938,9 +1938,9 @@ struct SettingsView: View {
 
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Uninstall Blocker Completely")
+                        Text("Uninstall BlockerD Completely")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Reverts every root-level configuration above and removes /Applications/BlockerD.app, installed files, logs, and package receipts. Reinstall manually later if needed.")
+                        Text("Reverts every root-level configuration above and removes /Applications/BlockerD.app and daemon logs. Reinstall anytime via Homebrew or DMG.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -1962,7 +1962,7 @@ struct SettingsView: View {
                     .font(.system(size: 26))
                     .foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Uninstall Blocker")
+                    Text("Uninstall BlockerD")
                         .font(.system(size: 17, weight: .bold))
                     Text("Requires administrator password to revert root-level installation.")
                         .font(.system(size: 12))
@@ -1973,10 +1973,10 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("This will:")
                     .font(.system(size: 12, weight: .semibold))
-                Label("Stop and unregister all Blocker LaunchDaemons", systemImage: "checkmark.circle")
+                Label("Stop and unregister the BlockerD LaunchDaemon", systemImage: "checkmark.circle")
                 Label("Flush all PF rules and restore stock /etc/pf.conf", systemImage: "checkmark.circle")
                 Label("Reset all network interfaces to automatic DNS & flush cache", systemImage: "checkmark.circle")
-                Label("Remove /Applications/BlockerD.app, /usr/local/share/blockerd, logs & pkg receipts", systemImage: "checkmark.circle")
+                Label("Remove /Applications/BlockerD.app and daemon logs", systemImage: "checkmark.circle")
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)

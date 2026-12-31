@@ -171,7 +171,8 @@ cask "blockerd" do
   desc "High-performance DNS ad, tracker, and AI threat blocker"
   homepage "https://blockerd.app"
 
-  depends_on macos: ">= :sonoma"
+  auto_updates true
+  depends_on macos: :sonoma
 
   app "BlockerD.app"
 
@@ -181,14 +182,21 @@ cask "blockerd" do
         must_succeed: false
   end
 
-  uninstall quit:      "app.blockerd",
-            launchctl: "app.blockerd.service",
-            delete:    "/Library/LaunchDaemons/app.blockerd.service.plist"
+  uninstall quit: "app.blockerd"
 
-  zap trash: [
-    "~/Library/Preferences/app.blockerd.*",
-    "~/Library/Application Support/BlockerD",
-  ]
+  zap script: {
+        executable: "/bin/sh",
+        args:       [
+          "-c",
+          "/bin/launchctl bootout system/app.blockerd.service 2>/dev/null || true; " \\
+          "/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist",
+        ],
+        sudo:       true,
+      },
+      trash:  [
+        "~/Library/Preferences/app.blockerd.*",
+        "~/Library/Application Support/BlockerD",
+      ]
 
   caveats <<~EOS
     BlockerD.app has been installed to /Applications.

@@ -13,17 +13,13 @@ extension AppModel {
     func stopLocalService() async {
         await setNetwork(pf: false, sysdns: false, remoteDNS: "") // best effort; may fail if the daemon is already down
         await unregisterBundledDaemons()
-        let sysPlists = [
-            "/Library/LaunchDaemons/app.blockerd.service.plist",
-            "/Library/LaunchDaemons/com.local.dnsfilter.service.plist",
-        ]
-        if sysPlists.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
+        let sysPlist = "/Library/LaunchDaemons/app.blockerd.service.plist"
+        if FileManager.default.fileExists(atPath: sysPlist) {
             let stopScript = """
             #!/bin/bash
             set -u
             /bin/launchctl bootout system/app.blockerd.service >/dev/null 2>&1 || true
-            /bin/launchctl bootout system/com.local.dnsfilter.service >/dev/null 2>&1 || true
-            /bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist /Library/LaunchDaemons/com.local.dnsfilter.service.plist
+            /bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist
             """
             _ = await Self.runPrivilegedScript(stopScript)
         }
@@ -97,13 +93,9 @@ extension AppModel {
         PLIST="/Library/LaunchDaemons/app.blockerd.service.plist"
 
         # 1. Stop any running launchd job and wait briefly for ports to release
-        for label in app.blockerd.service app.blockerd.pf; do
-            /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
-        done
+        /bin/launchctl bootout system/app.blockerd.service >/dev/null 2>&1 || true
         /usr/bin/pkill -x blockerd-daemon >/dev/null 2>&1 || true
-        /usr/bin/pkill -x blockerd >/dev/null 2>&1 || true
         /bin/sleep 0.5
-        /bin/rm -f /Library/LaunchDaemons/app.blockerd.pf.plist
 
         # 2. Ensure data dir and default standalone config exist (preserve existing user config)
         /bin/mkdir -p "$DATA_DIR"
@@ -195,10 +187,9 @@ extension AppModel {
         }
     }
 
-    /// Fully uninstalls Blocker: reverts every root-level configuration (LaunchDaemons, PF rules,
-    /// /etc/pf.conf, DNS settings), removes installed files, logs, package receipts, optional
-    /// user data (/Library/Application Support/Blocker), schedules removal of /Applications/Blocker.app,
-    /// and quits the app. The user can reinstall manually later via BlockerInstaller.pkg.
+    /// Fully uninstalls BlockerD: reverts every root-level configuration (LaunchDaemon, PF rules,
+    /// /etc/pf.conf, DNS settings), removes logs and optional user data (/Library/Application Support/BlockerD),
+    /// schedules removal of /Applications/BlockerD.app, and quits the app.
     @MainActor
     func uninstallBlocker(purgeData: Bool) async -> Bool {
         await setNetwork(pf: false, sysdns: false) // best effort
@@ -234,13 +225,11 @@ extension AppModel {
     // MARK: - Private helpers
 
     private func unregisterBundledDaemons() async {
-        for plist in ["app.blockerd.service.plist", "app.blockerd.pf.plist", "com.local.dnsfilter.service.plist", "com.local.dnsfilter.pf.plist"] {
-            let svc = SMAppService.daemon(plistName: plist)
-            do {
-                try await svc.unregister()
-            } catch {
-                // Ignore if already unregistered or not found; the privileged script also bootouts it.
-            }
+        let svc = SMAppService.daemon(plistName: "app.blockerd.service.plist")
+        do {
+            try await svc.unregister()
+        } catch {
+            // Ignore if already unregistered or not found; the privileged script also bootouts it.
         }
     }
 
@@ -249,31 +238,24 @@ extension AppModel {
             "#!/bin/bash",
             "set -u",
             "",
-            "# 1. Stop background daemons and any lingering blockerd processes",
-            "for label in app.blockerd.service app.blockerd.pf com.local.dnsfilter.service com.local.dnsfilter.pf local.blocker-service local.blocker-pf; do",
-            "    /bin/launchctl bootout \"system/$label\" >/dev/null 2>&1 || true",
-            "done",
+            "# 1. Stop background daemon and any lingering blockerd-daemon process",
+            "/bin/launchctl bootout system/app.blockerd.service >/dev/null 2>&1 || true",
             "/usr/bin/pkill -x blockerd-daemon >/dev/null 2>&1 || true",
-            "/usr/bin/pkill -x blockerd >/dev/null 2>&1 || true",
             "sleep 1",
             "/usr/bin/pkill -9 -x blockerd-daemon >/dev/null 2>&1 || true",
-            "/usr/bin/pkill -9 -x blockerd >/dev/null 2>&1 || true",
             "",
-            "# 2. Flush all BlockerD PF anchors and restore stock /etc/pf.conf",
-            "for a in app.blockerd com.apple/app.blockerd com.local.dnsfilter com.apple/com.local.dnsfilter com.apple/blocker local.pihole; do",
+            "# 2. Flush BlockerD PF anchors and restore stock /etc/pf.conf",
+            "for a in app.blockerd com.apple/app.blockerd; do",
             "    /sbin/pfctl -a \"$a\" -F all >/dev/null 2>&1 || true",
             "done",
-            "for bak in /etc/pf.conf.blockerd.bak /etc/pf.conf.dnsfilter.bak; do",
-            "    if [ -f \"$bak\" ] && ! /usr/bin/grep -qE 'app\\.blockerd|com\\.local\\.dnsfilter' \"$bak\" 2>/dev/null; then",
-            "        /bin/cp \"$bak\" /etc/pf.conf",
-            "        /bin/chmod 644 /etc/pf.conf",
-            "        break",
-            "    fi",
-            "done",
-            "if /usr/bin/grep -qE 'app\\.blockerd|com\\.local\\.dnsfilter' /etc/pf.conf 2>/dev/null; then",
-            "    /usr/bin/sed -i '' '/app\\.blockerd/d; /com\\.local\\.dnsfilter/d' /etc/pf.conf",
+            "if [ -f /etc/pf.conf.blockerd.bak ] && ! /usr/bin/grep -q 'app\\.blockerd' /etc/pf.conf.blockerd.bak 2>/dev/null; then",
+            "    /bin/cp /etc/pf.conf.blockerd.bak /etc/pf.conf",
+            "    /bin/chmod 644 /etc/pf.conf",
             "fi",
-            "/bin/rm -f /etc/pf.anchors/app.blockerd /etc/pf-blockerd-anchor.conf /etc/pf.conf.blockerd.bak /etc/pf.anchors/com.local.dnsfilter /etc/pf-dnsfilter-anchor.conf /etc/pf.conf.dnsfilter.bak",
+            "if /usr/bin/grep -q 'app\\.blockerd' /etc/pf.conf 2>/dev/null; then",
+            "    /usr/bin/sed -i '' '/app\\.blockerd/d' /etc/pf.conf",
+            "fi",
+            "/bin/rm -f /etc/pf.anchors/app.blockerd /etc/pf-blockerd-anchor.conf /etc/pf.conf.blockerd.bak",
             "/sbin/pfctl -f /etc/pf.conf >/dev/null 2>&1 || true",
             "",
             "# 3. Reset DNS on every active network service to automatic (DHCP) and flush DNS cache",
@@ -283,24 +265,20 @@ extension AppModel {
             "/usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true",
             "/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true",
             "",
-            "# 4. Remove root LaunchDaemon plists",
-            "/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist /Library/LaunchDaemons/app.blockerd.pf.plist",
+            "# 4. Remove root LaunchDaemon plist",
+            "/bin/rm -f /Library/LaunchDaemons/app.blockerd.service.plist",
         ]
 
         if uninstallApp {
             lines.append(contentsOf: [
                 "",
-                "# 5. Remove installed templates, logs, and installer package receipts",
-                "/bin/rm -rf /usr/local/share/blockerd",
-                "/bin/rm -f /var/log/blockerd.err /var/log/blockerd.log /var/log/blockerd-pf.*",
+                "# 5. Remove daemon logs",
+                "/bin/rm -f /var/log/blockerd.err /var/log/blockerd.log",
             ])
             if purgeData {
                 lines.append("/bin/rm -rf \"/Library/Application Support/BlockerD\"")
             }
             lines.append(contentsOf: [
-                "for id in $(/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -iE 'blockerd' || true); do",
-                "    /usr/sbin/pkgutil --forget \"$id\" >/dev/null 2>&1 || true",
-                "done",
                 "",
                 "# 6. Remove /Applications/BlockerD.app shortly after the app exits (fds closed so osascript returns immediately)",
                 "/usr/bin/nohup /bin/sh -c 'sleep 1.5; /bin/rm -rf /Applications/BlockerD.app' </dev/null >/dev/null 2>&1 &",

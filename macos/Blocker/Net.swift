@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import IOKit
-import Security
 
 struct DiscoveryInfo: Decodable {
     var id: String?
@@ -139,8 +138,6 @@ enum HelperClient {
 }
 
 enum Keychain {
-    private static let service = "app.blockerd.client"
-    private static let legacyService = "dev.blocker.client"
     private static let lock = NSLock()
 
     /// Machine-bound AES-256-GCM encrypted token store at
@@ -188,18 +185,13 @@ enum Keychain {
         guard let url = storeURL, let data = try? Data(contentsOf: url) else {
             return [:]
         }
-        // Preferred format: machine-bound AES-256-GCM envelope.
+        // Machine-bound AES-256-GCM envelope.
         if let env = try? JSONDecoder().decode(EncryptedEnvelope.self, from: data),
            env.v == 1,
            let combined = Data(base64Encoded: env.ct),
            let box = try? AES.GCM.SealedBox(combined: combined),
            let plain = try? AES.GCM.open(box, using: machineKey()),
            let dict = try? JSONDecoder().decode([String: String].self, from: plain) {
-            return dict
-        }
-        // One-time transparent upgrade from legacy plaintext tokens.json -> encrypted envelope.
-        if let dict = try? JSONDecoder().decode([String: String].self, from: data) {
-            writeStoreLocked(dict)
             return dict
         }
         return [:]
@@ -229,31 +221,11 @@ enum Keychain {
         }
     }
 
-    private static func getFromLegacyKeychain(_ account: String) -> String? {
-        for svc in [service, legacyService] {
-            let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
-                                    kSecAttrAccount as String: account, kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-            var out: AnyObject?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
-               let tok = String(data: d, encoding: .utf8), !tok.isEmpty {
-                return tok
-            }
-        }
-        return nil
-    }
-
     static func get(_ account: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
-        var store = readStoreLocked()
+        let store = readStoreLocked()
         if let tok = store[account], !tok.isEmpty {
-            return tok
-        }
-        // One-time transparent migration from macOS Keychain -> upgrade-safe 0600 store.
-        if let tok = getFromLegacyKeychain(account) {
-            store[account] = tok
-            writeStoreLocked(store)
             return tok
         }
         return nil
@@ -265,23 +237,9 @@ enum Keychain {
         var store = readStoreLocked()
         if let value, !value.isEmpty {
             store[account] = value
-            writeStoreLocked(store)
         } else {
             store.removeValue(forKey: account)
-            writeStoreLocked(store)
-            for svc in [service, legacyService] {
-                let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
-                                           kSecAttrAccount as String: account]
-                SecItemDelete(base as CFDictionary)
-            }
         }
-    }
-
-    /// Proactively migrates any readable legacy Keychain tokens for the given server IDs
-    /// into the upgrade-safe 0600 store before replacing the app bundle.
-    static func migrateAll(_ accounts: [String]) {
-        for account in accounts where !account.isEmpty {
-            _ = get(account)
-        }
+        writeStoreLocked(store)
     }
 }

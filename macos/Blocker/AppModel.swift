@@ -161,20 +161,7 @@ final class AppModel: ObservableObject {
     private var tick = 0
     private var busy = false
 
-    private static func migrateLegacyDefaultsIfNeeded(into defaults: UserDefaults) {
-        let sentinel = "migratedLegacyDefaultsV1"
-        guard !defaults.bool(forKey: sentinel) else { return }
-        defer { defaults.set(true, forKey: sentinel) }
-        guard let legacy = UserDefaults(suiteName: "com.local.dnsfilter") else { return }
-        for key in ["clientID", "servers", "selected", "dnsMethod", "probePorts"] {
-            if defaults.object(forKey: key) == nil, let val = legacy.object(forKey: key) {
-                defaults.set(val, forKey: key)
-            }
-        }
-    }
-
     init() {
-        Self.migrateLegacyDefaultsIfNeeded(into: defaults)
         if let id = defaults.string(forKey: "clientID") {
             clientID = id
         } else {
@@ -327,9 +314,6 @@ final class AppModel: ObservableObject {
     // MARK: Startup and polling
 
     private func startAsync() async {
-        // Proactively mirror any legacy Keychain tokens into the upgrade-safe 0600 store
-        // while this build's signature still has Keychain access.
-        Keychain.migrateAll(known.map(\.id))
         discovery.start()
         await detectLocal()
         // After a Homebrew or DMG upgrade, the previous daemon binary can still be running in memory.
@@ -1129,9 +1113,6 @@ final class AppModel: ObservableObject {
             }
         }
 
-        // Preserve every known server token in the upgrade-safe 0600 store before replacing the binary.
-        Keychain.migrateAll(known.map(\.id))
-
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory.appendingPathComponent("blockerd-update-\(UUID().uuidString)", isDirectory: true)
         let dmgFile = tmpDir.appendingPathComponent("BlockerD-macos-universal.dmg")
@@ -1220,6 +1201,7 @@ final class AppModel: ObservableObject {
 
             /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
             if [ "$(id -u)" -eq 0 ] && [ -n "$LAUNCH_USER" ]; then
+              /usr/sbin/chown -R "$LAUNCH_USER:admin" "$TARGET"
               /usr/bin/sudo -u "$LAUNCH_USER" /usr/bin/open -n "$TARGET"
             else
               /usr/bin/open -n "$TARGET"
