@@ -139,28 +139,100 @@ enum HelperClient {
 enum Keychain {
     private static let service = "app.blockerd.client"
     private static let legacyService = "dev.blocker.client"
+    private static let lock = NSLock()
 
-    static func get(_ account: String) -> String? {
+    /// User-private (0600) token store in ~/Library/Application Support/BlockerD/tokens.json.
+    /// Survives app upgrades even when BlockerD.app is ad-hoc signed (where macOS Keychain ACLs
+    /// bind to the binary's CDHash and silently fail after every reinstall/upgrade).
+    private static var storeURL: URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return base.appendingPathComponent("BlockerD", isDirectory: true)
+            .appendingPathComponent("tokens.json", isDirectory: false)
+    }
+
+    private static func readStoreLocked() -> [String: String] {
+        guard let url = storeURL,
+              let data = try? Data(contentsOf: url),
+              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        return dict
+    }
+
+    private static func writeStoreLocked(_ dict: [String: String]) {
+        guard let url = storeURL else { return }
+        let dir = url.deletingLastPathComponent()
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true,
+                                attributes: [.posixPermissions: 0o700])
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        guard let data = try? JSONEncoder().encode(dict) else { return }
+        let tmp = dir.appendingPathComponent("tokens.json.tmp.\(UUID().uuidString)")
+        do {
+            try data.write(to: tmp, options: [])
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tmp.path)
+            _ = try fm.replaceItemAt(url, withItemAt: tmp)
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            try? fm.removeItem(at: tmp)
+        }
+    }
+
+    private static func getFromLegacyKeychain(_ account: String) -> String? {
         for svc in [service, legacyService] {
             let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
                                     kSecAttrAccount as String: account, kSecReturnData as String: true,
                                     kSecMatchLimit as String: kSecMatchLimitOne]
             var out: AnyObject?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data {
-                return String(data: d, encoding: .utf8)
+            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+               let tok = String(data: d, encoding: .utf8), !tok.isEmpty {
+                return tok
             }
         }
         return nil
     }
-    static func set(_ account: String, _ value: String?) {
-        for svc in [service, legacyService] {
-            let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
-                                       kSecAttrAccount as String: account]
-            SecItemDelete(base as CFDictionary)
+
+    static func get(_ account: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        var store = readStoreLocked()
+        if let tok = store[account], !tok.isEmpty {
+            return tok
         }
-        guard let value, !value.isEmpty else { return }
-        let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                  kSecAttrAccount as String: account, kSecValueData as String: Data(value.utf8)]
-        SecItemAdd(add as CFDictionary, nil)
+        // One-time transparent migration from macOS Keychain -> upgrade-safe 0600 store.
+        if let tok = getFromLegacyKeychain(account) {
+            store[account] = tok
+            writeStoreLocked(store)
+            return tok
+        }
+        return nil
+    }
+
+    static func set(_ account: String, _ value: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        var store = readStoreLocked()
+        if let value, !value.isEmpty {
+            store[account] = value
+            writeStoreLocked(store)
+        } else {
+            store.removeValue(forKey: account)
+            writeStoreLocked(store)
+            for svc in [service, legacyService] {
+                let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: svc,
+                                           kSecAttrAccount as String: account]
+                SecItemDelete(base as CFDictionary)
+            }
+        }
+    }
+
+    /// Proactively migrates any readable legacy Keychain tokens for the given server IDs
+    /// into the upgrade-safe 0600 store before replacing the app bundle.
+    static func migrateAll(_ accounts: [String]) {
+        for account in accounts where !account.isEmpty {
+            _ = get(account)
+        }
     }
 }

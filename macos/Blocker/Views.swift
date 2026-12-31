@@ -488,34 +488,66 @@ struct ProtectionView: View {
 
                     // Release update banner
                     if m.showUpdateBanner, let latest = m.latestAppVersion {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(theme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("BlockerD v\(latest) is available")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                Text("You are running v\(m.bundledAppVersion). Download the new release or upgrade via Homebrew.")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(.white.opacity(0.65))
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.up.circle.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("BlockerD v\(latest) is available")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                    if let status = m.updateStatusMessage, m.isUpdatingApp {
+                                        Text(status)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(theme.accent)
+                                    } else if let err = m.updateError {
+                                        Text(err)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(Theme.coral)
+                                    } else {
+                                        Text("You are running v\(m.bundledAppVersion). Install directly in-app (SHA-256 verified) or via Homebrew.")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(.white.opacity(0.65))
+                                    }
+                                }
+                                Spacer()
+                                if !m.isUpdatingApp {
+                                    Button(m.copiedBrewUpgrade ? "Copied!" : "Copy brew") {
+                                        m.copyBrewUpgradeCommand()
+                                    }
+                                    .buttonStyle(ModernSecondaryButtonStyle(size: .small))
+                                    if m.canSelfUpdate {
+                                        Button("Install & Relaunch") {
+                                            Task { await m.installUpdateNow() }
+                                        }
+                                        .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
+                                    } else {
+                                        Button("Download") {
+                                            m.openUpdateDownload()
+                                        }
+                                        .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
+                                    }
+                                    Button {
+                                        m.dismissUpdate()
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                    }
+                                    .buttonStyle(ModernIconButtonStyle(color: .white.opacity(0.6), size: 24))
+                                    .help("Dismiss until next release")
+                                }
                             }
-                            Spacer()
-                            Button(m.copiedBrewUpgrade ? "Copied!" : "Copy brew upgrade") {
-                                m.copyBrewUpgradeCommand()
+                            if m.isUpdatingApp {
+                                if let progress = m.updateProgress {
+                                    ProgressView(value: progress)
+                                        .progressViewStyle(.linear)
+                                        .tint(theme.accent)
+                                } else {
+                                    ProgressView()
+                                        .progressViewStyle(.linear)
+                                        .tint(theme.accent)
+                                }
                             }
-                            .buttonStyle(ModernSecondaryButtonStyle(size: .small))
-                            Button("Download") {
-                                m.openUpdateDownload()
-                            }
-                            .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
-                            Button {
-                                m.dismissUpdate()
-                            } label: {
-                                Image(systemName: "xmark")
-                            }
-                            .buttonStyle(ModernIconButtonStyle(color: .white.opacity(0.6), size: 24))
-                            .help("Dismiss until next release")
                         }
                         .padding(12)
                         .glassCard(radius: 14, stroke: [theme.accent.opacity(0.55), theme.accent.opacity(0.25)])
@@ -2036,7 +2068,11 @@ struct SettingsView: View {
                 }
 
                 HStack(spacing: 8) {
-                    if m.updateAvailable, let latest = m.latestAppVersion {
+                    if m.isUpdatingApp, let status = m.updateStatusMessage {
+                        Text(status)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(theme.accent)
+                    } else if m.updateAvailable, let latest = m.latestAppVersion {
                         StatusBadge(text: "v\(latest) available", color: theme.accent)
                     } else if let err = m.updateError {
                         Text("Last check failed: \(err)")
@@ -2052,21 +2088,45 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if m.updateAvailable {
+                    if m.updateAvailable, !m.isUpdatingApp {
                         Button(m.copiedBrewUpgrade ? "Copied!" : "Copy brew") {
                             m.copyBrewUpgradeCommand()
                         }
                         .buttonStyle(ModernSecondaryButtonStyle(size: .small))
-                        Button("Download") {
-                            m.openUpdateDownload()
+                        if m.canSelfUpdate {
+                            Button("Install & Relaunch") {
+                                Task { await m.installUpdateNow() }
+                            }
+                            .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
+                        } else {
+                            Button("Download") {
+                                m.openUpdateDownload()
+                            }
+                            .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
                         }
-                        .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
                     }
-                    Button(m.isCheckingUpdate ? "Checking…" : "Check Now") {
-                        Task { await m.checkForUpdatesNow(force: true) }
+                    if !m.isUpdatingApp {
+                        Button(m.isCheckingUpdate ? "Checking…" : "Check Now") {
+                            Task { await m.checkForUpdatesNow(force: true) }
+                        }
+                        .buttonStyle(ModernSecondaryButtonStyle(size: .small))
+                        .disabled(m.isCheckingUpdate)
                     }
-                    .buttonStyle(ModernSecondaryButtonStyle(size: .small))
-                    .disabled(m.isCheckingUpdate)
+                }
+                if m.isUpdatingApp {
+                    if let progress = m.updateProgress {
+                        ProgressView(value: progress)
+                            .progressViewStyle(.linear)
+                            .tint(theme.accent)
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .tint(theme.accent)
+                    }
+                } else if let err = m.updateError, m.updateAvailable {
+                    Text(err)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.coral)
                 }
             }
         }
@@ -2256,9 +2316,16 @@ struct MenuContent: View {
         .keyboardShortcut("o", modifiers: .command)
 
         if m.updateAvailable, let latest = m.latestAppVersion {
-            Button("Update Available (v\(latest))…") {
-                m.openUpdateDownload()
+            Button(m.isUpdatingApp ? "Updating to v\(latest)…" : "Install Update (v\(latest))…") {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+                if m.canSelfUpdate {
+                    Task { await m.installUpdateNow() }
+                } else {
+                    m.openUpdateDownload()
+                }
             }
+            .disabled(m.isUpdatingApp)
         }
 
         Divider()

@@ -1,3 +1,4 @@
+import CryptoKit
 import ServiceManagement
 import SwiftUI
 
@@ -85,15 +86,24 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var latestAppVersion: String?
+    @Published var latestDmgURL: URL?
+    @Published var latestDmgSHA256: String?
     @Published var updateCheckedAt: Date?
     @Published var updateError: String?
     @Published var isCheckingUpdate = false
+    @Published var isUpdatingApp = false
+    @Published var updateProgress: Double?
+    @Published var updateStatusMessage: String?
     @Published var dismissedUpdateVersion: String = "" {
         didSet { defaults.set(dismissedUpdateVersion, forKey: "dismissedUpdateVersion") }
     }
     @Published var copiedBrewUpgrade = false
     private var autoUpgradeAttempted = false
     private var lastUpdateCheck: Date?
+
+    var canSelfUpdate: Bool {
+        latestDmgURL != nil && (latestDmgSHA256?.count == 64)
+    }
 
     var bundledAppVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
@@ -317,6 +327,9 @@ final class AppModel: ObservableObject {
     // MARK: Startup and polling
 
     private func startAsync() async {
+        // Proactively mirror any legacy Keychain tokens into the upgrade-safe 0600 store
+        // while this build's signature still has Keychain access.
+        Keychain.migrateAll(known.map(\.id))
         discovery.start()
         await detectLocal()
         // After a Homebrew or DMG upgrade, the previous daemon binary can still be running in memory.
@@ -1012,7 +1025,17 @@ final class AppModel: ObservableObject {
     // MARK: Release Update Checker
 
     private struct UpdateManifest: Decodable {
+        struct FileInfo: Decodable {
+            let name: String?
+            let url: String
+            let sha256: String
+        }
+        struct Files: Decodable {
+            let macos_dmg: FileInfo?
+        }
         let version: String
+        let base_url: String?
+        let files: Files?
     }
 
     func checkForUpdatesNow(force: Bool = true) async {
@@ -1053,6 +1076,14 @@ final class AppModel: ObservableObject {
                 return
             }
             latestAppVersion = cleaned
+            if let dmg = manifest.files?.macos_dmg,
+               let dmgURL = URL(string: dmg.url.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                latestDmgURL = dmgURL
+                latestDmgSHA256 = dmg.sha256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            } else {
+                latestDmgURL = nil
+                latestDmgSHA256 = nil
+            }
             updateError = nil
             if force {
                 dismissedUpdateVersion = ""
@@ -1062,6 +1093,262 @@ final class AppModel: ObservableObject {
             updateCheckedAt = lastUpdateCheck
             updateError = error.localizedDescription
         }
+    }
+
+    func installUpdateNow() async {
+        guard !isUpdatingApp else { return }
+        isUpdatingApp = true
+        updateError = nil
+        updateProgress = nil
+        updateStatusMessage = "Preparing update…"
+
+        var succeeded = false
+        defer {
+            if !succeeded {
+                isUpdatingApp = false
+                updateProgress = nil
+                updateStatusMessage = nil
+            }
+        }
+
+        if latestDmgURL == nil || (latestDmgSHA256?.count ?? 0) != 64 {
+            await checkForUpdatesNow(force: true)
+        }
+        guard let targetVersion = latestAppVersion,
+              let dmgURL = latestDmgURL,
+              let expectedSHA = latestDmgSHA256, expectedSHA.count == 64 else {
+            updateError = "Update package metadata unavailable; please download manually."
+            return
+        }
+
+        let customFeed = ProcessInfo.processInfo.environment["BLOCKERD_UPDATE_URL"]?.isEmpty == false
+        if !customFeed {
+            guard dmgURL.scheme == "https", dmgURL.host == "downloads.blockerd.app" else {
+                updateError = "Refusing untrusted update URL."
+                return
+            }
+        }
+
+        // Preserve every known server token in the upgrade-safe 0600 store before replacing the binary.
+        Keychain.migrateAll(known.map(\.id))
+
+        let fm = FileManager.default
+        let tmpDir = fm.temporaryDirectory.appendingPathComponent("blockerd-update-\(UUID().uuidString)", isDirectory: true)
+        let dmgFile = tmpDir.appendingPathComponent("BlockerD-macos-universal.dmg")
+        let mountDir = tmpDir.appendingPathComponent("mnt", isDirectory: true)
+        let stagedApp = tmpDir.appendingPathComponent("BlockerD.app", isDirectory: true)
+        let scriptFile = tmpDir.appendingPathComponent("apply-update.sh")
+
+        var mounted = false
+        do {
+            try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.createDirectory(at: mountDir, withIntermediateDirectories: true)
+
+            updateStatusMessage = "Downloading BlockerD v\(targetVersion)…"
+            var req = URLRequest(url: dmgURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120)
+            req.setValue("BlockerD-macOS/\(bundledAppVersion)", forHTTPHeaderField: "User-Agent")
+
+            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                throw NSError(domain: "BlockerUpdater", code: code,
+                              userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(code))."])
+            }
+
+            let expectedLen = http.expectedContentLength
+            fm.createFile(atPath: dmgFile.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            let handle = try FileHandle(forWritingTo: dmgFile)
+            var hasher = SHA256()
+            var received: Int64 = 0
+            var chunk = Data()
+            chunk.reserveCapacity(65_536)
+
+            for try await byte in bytes {
+                chunk.append(byte)
+                if chunk.count >= 65_536 {
+                    try handle.write(contentsOf: chunk)
+                    hasher.update(data: chunk)
+                    received += Int64(chunk.count)
+                    chunk.removeAll(keepingCapacity: true)
+                    if expectedLen > 0 {
+                        updateProgress = min(1.0, Double(received) / Double(expectedLen))
+                    }
+                }
+            }
+            if !chunk.isEmpty {
+                try handle.write(contentsOf: chunk)
+                hasher.update(data: chunk)
+                received += Int64(chunk.count)
+            }
+            try handle.close()
+
+            updateProgress = nil
+            updateStatusMessage = "Verifying SHA-256 checksum…"
+            let actualSHA = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            guard actualSHA == expectedSHA else {
+                throw NSError(domain: "BlockerUpdater", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "SHA-256 checksum mismatch — update aborted."])
+            }
+
+            updateStatusMessage = "Extracting BlockerD v\(targetVersion)…"
+            try await Self.runSubprocess("/usr/bin/hdiutil",
+                                         args: ["attach", dmgFile.path, "-nobrowse", "-readonly", "-noverify", "-mountpoint", mountDir.path])
+            mounted = true
+
+            let srcApp = mountDir.appendingPathComponent("BlockerD.app", isDirectory: true)
+            guard fm.fileExists(atPath: srcApp.path) else {
+                throw NSError(domain: "BlockerUpdater", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "BlockerD.app not found inside update image."])
+            }
+            try await Self.runSubprocess("/usr/bin/ditto", args: [srcApp.path, stagedApp.path])
+            try? await Self.runSubprocess("/usr/bin/hdiutil", args: ["detach", mountDir.path, "-quiet"])
+            mounted = false
+
+            // Validate bundle identifier before swapping.
+            let plistURL = stagedApp.appendingPathComponent("Contents/Info.plist")
+            guard let plist = NSDictionary(contentsOf: plistURL),
+                  (plist["CFBundleIdentifier"] as? String) == "app.blockerd" else {
+                throw NSError(domain: "BlockerUpdater", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: "Invalid BlockerD app bundle in update."])
+            }
+            try? await Self.runSubprocess("/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", stagedApp.path])
+            try? fm.removeItem(at: dmgFile)
+
+            let targetPath = Self.resolveUpdateTargetPath()
+            let script = """
+            #!/bin/sh
+            set -eu
+            OLD_PID="$1"
+            STAGED="$2"
+            TARGET="$3"
+            TMPDIR_PATH="$4"
+            LAUNCH_USER="$5"
+            BACKUP="${TARGET}.update-backup"
+
+            i=0
+            while kill -0 "$OLD_PID" 2>/dev/null && [ "$i" -lt 150 ]; do
+              sleep 0.1
+              i=$((i + 1))
+            done
+
+            rm -rf "$BACKUP"
+            if [ -d "$TARGET" ]; then
+              mv "$TARGET" "$BACKUP"
+            fi
+            if mv "$STAGED" "$TARGET"; then
+              rm -rf "$BACKUP"
+            else
+              if [ -d "$BACKUP" ] && [ ! -d "$TARGET" ]; then
+                mv "$BACKUP" "$TARGET"
+              fi
+              exit 1
+            fi
+
+            /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
+            if [ "$(id -u)" -eq 0 ] && [ -n "$LAUNCH_USER" ]; then
+              /usr/bin/sudo -u "$LAUNCH_USER" /usr/bin/open -n "$TARGET"
+            else
+              /usr/bin/open -n "$TARGET"
+            fi
+            rm -rf "$TMPDIR_PATH"
+            """
+            try script.write(to: scriptFile, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptFile.path)
+
+            updateStatusMessage = "Installing & relaunching…"
+            let pidStr = String(ProcessInfo.processInfo.processIdentifier)
+            let user = NSUserName()
+            let parentDir = URL(fileURLWithPath: targetPath).deletingLastPathComponent().path
+            let canWriteDirect = fm.isWritableFile(atPath: parentDir) &&
+                (!fm.fileExists(atPath: targetPath) || fm.isWritableFile(atPath: targetPath))
+
+            if canWriteDirect {
+                try Self.launchDetachedUpdater(script: scriptFile.path,
+                                               args: [pidStr, stagedApp.path, targetPath, tmpDir.path, user])
+            } else {
+                try await Self.launchPrivilegedUpdater(script: scriptFile.path,
+                                                       args: [pidStr, stagedApp.path, targetPath, tmpDir.path, user])
+            }
+
+            succeeded = true
+            // Give the detached script a brief moment to spawn, then quit so it swaps & relaunches cleanly.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            NSApp.terminate(nil)
+        } catch {
+            if mounted {
+                try? await Self.runSubprocess("/usr/bin/hdiutil", args: ["detach", mountDir.path, "-quiet", "-force"])
+            }
+            try? fm.removeItem(at: tmpDir)
+            updateError = error.localizedDescription
+        }
+    }
+
+    private static func resolveUpdateTargetPath() -> String {
+        let current = Bundle.main.bundleURL.standardizedFileURL.path
+        let userApps = (NSHomeDirectory() as NSString).appendingPathComponent("Applications") + "/"
+        if current.hasSuffix(".app"),
+           !current.hasPrefix("/Volumes/"),
+           !current.contains("/AppTranslocation/"),
+           (current.hasPrefix("/Applications/") || current.hasPrefix(userApps)) {
+            return current
+        }
+        return "/Applications/BlockerD.app"
+    }
+
+    private static func runSubprocess(_ path: String, args: [String]) async throws {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: path)
+                proc.arguments = args
+                let errPipe = Pipe()
+                proc.standardOutput = FileHandle.nullDevice
+                proc.standardError = errPipe
+                do {
+                    try proc.run()
+                    proc.waitUntilExit()
+                    if proc.terminationStatus == 0 {
+                        cont.resume()
+                    } else {
+                        let msg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        cont.resume(throwing: NSError(
+                            domain: "BlockerUpdater",
+                            code: Int(proc.terminationStatus),
+                            userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "\(URL(fileURLWithPath: path).lastPathComponent) exited with status \(proc.terminationStatus)" : msg]
+                        ))
+                    }
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func launchDetachedUpdater(script: String, args: [String]) throws {
+        let cmd = (["/usr/bin/nohup", "/bin/sh", script] + args).map(shellQuote).joined(separator: " ") +
+            " >/tmp/blockerd-updater.log 2>&1 </dev/null &"
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", cmd]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try proc.run()
+        proc.waitUntilExit()
+    }
+
+    private static func launchPrivilegedUpdater(script: String, args: [String]) async throws {
+        let innerCmd = (["/usr/bin/nohup", "/bin/sh", script] + args).map(shellQuote).joined(separator: " ") +
+            " >/tmp/blockerd-updater.log 2>&1 </dev/null &"
+        let escaped = innerCmd
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let appleScript = "do shell script \"\(escaped)\" with administrator privileges"
+        try await runSubprocess("/usr/bin/osascript", args: ["-e", appleScript])
     }
 
     func dismissUpdate() {
