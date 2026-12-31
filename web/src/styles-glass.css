@@ -3943,6 +3943,18 @@ textarea.form-input {
   color: var(--allow);
 }
 
+.pro-header-pill.trial {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.pro-header-pill.expiring {
+  border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
 .nav-pro-tag {
   font-size: 0.5625rem;
   font-weight: 800;
@@ -4123,6 +4135,61 @@ textarea.form-input {
   background: var(--allow-bg);
   border: 1px solid var(--allow-border);
   color: var(--allow);
+}
+
+.license-active-banner.trial {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.license-trial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-bg) 70%, var(--panel-card));
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+}
+
+.license-trial-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--accent);
+}
+
+.license-trial-head div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.license-trial-head strong {
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.license-trial-head span {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+.license-trial-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.license-trial-row .search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.license-trial-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .license-active-banner div {

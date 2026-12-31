@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import IOKit
 import Security
 
 struct DiscoveryInfo: Decodable {
@@ -141,9 +143,16 @@ enum Keychain {
     private static let legacyService = "dev.blocker.client"
     private static let lock = NSLock()
 
-    /// User-private (0600) token store in ~/Library/Application Support/BlockerD/tokens.json.
-    /// Survives app upgrades even when BlockerD.app is ad-hoc signed (where macOS Keychain ACLs
-    /// bind to the binary's CDHash and silently fail after every reinstall/upgrade).
+    /// Machine-bound AES-256-GCM encrypted token store at
+    /// ~/Library/Application Support/BlockerD/tokens.json (0600, dir 0700).
+    /// Keyed via HKDF-SHA256 from this Mac's IOPlatformUUID + user UID so:
+    ///   - Copying the file to another machine yields unreadable ciphertext.
+    ///   - Ad-hoc & Developer ID app upgrades never break enrolled tokens.
+    private struct EncryptedEnvelope: Codable {
+        let v: Int
+        let ct: String // base64(AES.GCM.SealedBox.combined)
+    }
+
     private static var storeURL: URL? {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
@@ -152,13 +161,48 @@ enum Keychain {
             .appendingPathComponent("tokens.json", isDirectory: false)
     }
 
+    private static func hardwareUUID() -> String {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard service != 0 else { return "" }
+        defer { IOObjectRelease(service) }
+        if let prop = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String {
+            return prop.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return ""
+    }
+
+    private static func machineKey() -> SymmetricKey {
+        let hw = hardwareUUID()
+        let ikmStr = "blockerd-mac|\(hw)|uid=\(getuid())"
+        let ikm = SymmetricKey(data: Data(ikmStr.utf8))
+        return HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: ikm,
+            salt: Data("app.blockerd.client.tokenstore.v1".utf8),
+            info: Data("aes-256-gcm".utf8),
+            outputByteCount: 32
+        )
+    }
+
     private static func readStoreLocked() -> [String: String] {
-        guard let url = storeURL,
-              let data = try? Data(contentsOf: url),
-              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+        guard let url = storeURL, let data = try? Data(contentsOf: url) else {
             return [:]
         }
-        return dict
+        // Preferred format: machine-bound AES-256-GCM envelope.
+        if let env = try? JSONDecoder().decode(EncryptedEnvelope.self, from: data),
+           env.v == 1,
+           let combined = Data(base64Encoded: env.ct),
+           let box = try? AES.GCM.SealedBox(combined: combined),
+           let plain = try? AES.GCM.open(box, using: machineKey()),
+           let dict = try? JSONDecoder().decode([String: String].self, from: plain) {
+            return dict
+        }
+        // One-time transparent upgrade from legacy plaintext tokens.json -> encrypted envelope.
+        if let dict = try? JSONDecoder().decode([String: String].self, from: data) {
+            writeStoreLocked(dict)
+            return dict
+        }
+        return [:]
     }
 
     private static func writeStoreLocked(_ dict: [String: String]) {
@@ -168,7 +212,12 @@ enum Keychain {
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true,
                                 attributes: [.posixPermissions: 0o700])
         try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
-        guard let data = try? JSONEncoder().encode(dict) else { return }
+        guard let plain = try? JSONEncoder().encode(dict),
+              let sealed = try? AES.GCM.seal(plain, using: machineKey()),
+              let combined = sealed.combined,
+              let data = try? JSONEncoder().encode(EncryptedEnvelope(v: 1, ct: combined.base64EncodedString())) else {
+            return
+        }
         let tmp = dir.appendingPathComponent("tokens.json.tmp.\(UUID().uuidString)")
         do {
             try data.write(to: tmp, options: [])

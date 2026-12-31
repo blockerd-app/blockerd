@@ -551,6 +551,10 @@ export type LicenseStatus = {
   machine_id?: string;
   license_server?: string;
   expired?: boolean;
+  is_trial?: boolean;
+  trial_used?: boolean;
+  trial_eligible?: boolean;
+  days_remaining?: number;
   key_preview?: string;
   purchase_url: string;
   error?: string;
@@ -875,6 +879,9 @@ export const api = {
     req<void>(`/api/schedules/${encodeURIComponent(id)}`, send("DELETE")),
   license: () => req<LicenseStatus>("/api/license"),
   redeemLicense: (key: string) => req<LicenseStatus>("/api/license/redeem", send("POST", { key })),
+  startTrial: (email?: string) =>
+    req<LicenseStatus>("/api/license/trial", send("POST", { email: email ?? "" })),
+  refreshLicense: () => req<LicenseStatus>("/api/license/refresh", send("POST")),
   removeLicense: () => req<LicenseStatus>("/api/license", send("DELETE")),
   intelSummary: (hours = 24) => req<ThreatSummary>(`/api/intel/summary?hours=${hours}`),
   intelEvents: (p: { page?: number; limit?: number; kind?: string; status?: string; search?: string } = {}) => {

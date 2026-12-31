@@ -614,16 +614,41 @@ export default function App() {
               </button>
             </div>
           )}
-          {proAvailable && (
-            <button
-              className={`pro-header-pill ${proLicensed ? 'active' : ''}`}
-              onClick={() => setShowLicenseModal(true)}
-              title={proLicensed ? 'Manage BlockerD Pro License' : 'Upgrade to BlockerD Pro or Redeem Key'}
-            >
-              <Crown size={13} />
-              <span>{proLicensed ? 'PRO' : 'Upgrade'}</span>
-            </button>
-          )}
+          {proAvailable && (() => {
+            const isTrial = !!lic.data?.is_trial && proLicensed
+            const days = lic.data?.days_remaining ?? 0
+            const expiring = proLicensed && days > 0 && (isTrial ? days <= 2 : days <= 14)
+            const pillClass = !proLicensed
+              ? 'pro-header-pill'
+              : expiring
+                ? 'pro-header-pill expiring'
+                : isTrial
+                  ? 'pro-header-pill trial'
+                  : 'pro-header-pill active'
+            const label = !proLicensed
+              ? 'Upgrade'
+              : isTrial
+                ? `Trial${days > 0 ? ` · ${days}d` : ''}`
+                : expiring
+                  ? `PRO · ${days}d`
+                  : 'PRO'
+            return (
+              <button
+                className={pillClass}
+                onClick={() => setShowLicenseModal(true)}
+                title={
+                  isTrial
+                    ? `BlockerD Pro 7-Day Trial (${days}d left) — click to manage or upgrade`
+                    : proLicensed
+                      ? 'Manage BlockerD Pro License'
+                      : 'Start 7-Day Free Trial or Redeem Pro License'
+                }
+              >
+                <Crown size={13} />
+                <span>{label}</span>
+              </button>
+            )
+          })()}
           {/* Color Palette Picker */}
           <ThemePalettePicker theme={theme} />
           {/* Theme Toggle Button */}
