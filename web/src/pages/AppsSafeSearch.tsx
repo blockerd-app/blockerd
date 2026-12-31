@@ -187,21 +187,7 @@ export default function AppsSafeSearch({
       if (groupFilter !== 'All' && s.group !== groupFilter) return false
       if (onlyBlocked && !s.enabled) return false
       if (!q) return true
-      const filteredScopeClients = useMemo(() => {
-    const q = scopeDeviceFilter.trim().toLowerCase()
-    const sorted = [...clients].sort(
-      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
-    )
-    if (!q) return sorted
-    return sorted.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
-    )
-  }, [clients, scopeDeviceFilter])
-
-  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
-  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
-
-  return (
+      return (
         s.name.toLowerCase().includes(q) ||
         s.group.toLowerCase().includes(q) ||
         s.description.toLowerCase().includes(q) ||
@@ -250,21 +236,7 @@ export default function AppsSafeSearch({
           {safeEngines.map((eng: SafeSearchEngine) => {
             const busy = updateSafeSearch.isPending && updateSafeSearch.variables?.id === eng.id
             const scopeTxt = scopeSummary(eng, groupById, clientById)
-            const filteredScopeClients = useMemo(() => {
-    const q = scopeDeviceFilter.trim().toLowerCase()
-    const sorted = [...clients].sort(
-      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
-    )
-    if (!q) return sorted
-    return sorted.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
-    )
-  }, [clients, scopeDeviceFilter])
-
-  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
-  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
-
-  return (
+            return (
               <div key={eng.id} className={`ss-card ${eng.enabled ? 'enabled' : ''}`}>
                 <div className="ss-card-top">
                   <div className="ss-card-head">
@@ -470,21 +442,7 @@ export default function AppsSafeSearch({
               const Icon = GROUP_ICONS[svc.group] ?? Smartphone
               const busy = updateService.isPending && updateService.variables?.id === svc.id
               const scopeTxt = scopeSummary(svc, groupById, clientById)
-              const filteredScopeClients = useMemo(() => {
-    const q = scopeDeviceFilter.trim().toLowerCase()
-    const sorted = [...clients].sort(
-      (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
-    )
-    if (!q) return sorted
-    return sorted.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.ips.some((ip) => ip.toLowerCase().includes(q)),
-    )
-  }, [clients, scopeDeviceFilter])
-
-  const isSavingScope = updateService.isPending || updateSafeSearch.isPending
-  const willEnableScope = draftGlobal || draftGroups.length > 0 || draftClients.length > 0
-
-  return (
+              return (
                 <div key={svc.id} className={`app-card ${svc.enabled ? 'enabled' : ''}`}>
                   <div className="app-card-top">
                     <div className={`category-card-icon ${svc.enabled ? 'blocked' : ''}`}>
