@@ -32,4 +32,6 @@ config.json
 /.data
 /BlockerD-windows-*.zip
 /BlockerD-Installer-*
+reddit*.md
 /.wrangler/cache
+rex-clipboard-*.png

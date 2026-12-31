@@ -14,6 +14,7 @@ import (
 
 	"github.com/blockerd-app/blockerd/internal/blocklist"
 	"github.com/blockerd-app/blockerd/internal/dns"
+	"github.com/blockerd-app/blockerd/internal/localdns"
 	"github.com/blockerd-app/blockerd/internal/model"
 	"github.com/blockerd-app/blockerd/internal/store"
 )
@@ -50,6 +51,11 @@ type CoreAPI interface {
 	Store() *store.Store
 	Matcher() *blocklist.Matcher
 	Cache() *dns.Cache
+	LocalDNS() *localdns.Local
+	CategoryCatalog() *blocklist.Catalog
+	GetUpstreams() []string
+	DebugDomain(domain, qtype, client string, resolve bool) (any, error)
+	Version() string
 	Changed()
 	Rebuild(force bool)
 }

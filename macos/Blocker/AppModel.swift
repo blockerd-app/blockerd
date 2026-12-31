@@ -76,11 +76,49 @@ final class AppModel: ObservableObject {
     @Published var localState: LocalState = .checking
     @Published var localDaemonVersion: String?
     @Published var setupDismissed = false
+    @Published var checkForUpdates: Bool = true {
+        didSet {
+            defaults.set(checkForUpdates, forKey: "checkForUpdates")
+            if checkForUpdates {
+                Task { await checkForUpdatesNow(force: false) }
+            }
+        }
+    }
+    @Published var latestAppVersion: String?
+    @Published var updateCheckedAt: Date?
+    @Published var updateError: String?
+    @Published var isCheckingUpdate = false
+    @Published var dismissedUpdateVersion: String = "" {
+        didSet { defaults.set(dismissedUpdateVersion, forKey: "dismissedUpdateVersion") }
+    }
+    @Published var copiedBrewUpgrade = false
     private var autoUpgradeAttempted = false
+    private var lastUpdateCheck: Date?
 
     var bundledAppVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var updateAvailable: Bool {
+        guard let latest = latestAppVersion else { return false }
+        return Self.isNewerVersion(latest, than: bundledAppVersion)
+    }
+
+    var showUpdateBanner: Bool {
+        guard updateAvailable, let latest = latestAppVersion else { return false }
+        return dismissedUpdateVersion != latest
+    }
+
+    var updateDownloadURL: URL {
+        URL(string: "https://blockerd.app/#download-macos")!
+    }
+
+    var updateReleaseNotesURL: URL {
+        if let latest = latestAppVersion, !latest.isEmpty {
+            return URL(string: "https://github.com/blockerd-app/blockerd/releases/tag/v\(latest)")!
+        }
+        return URL(string: "https://github.com/blockerd-app/blockerd/releases")!
     }
 
     var daemonVersionMismatch: Bool {
@@ -140,6 +178,12 @@ final class AppModel: ObservableObject {
         selectedID = defaults.string(forKey: "selected")
         dnsMethod = defaults.string(forKey: "dnsMethod") ?? "auto"
         probePorts = defaults.string(forKey: "probePorts") ?? "8553"
+        if defaults.object(forKey: "checkForUpdates") != nil {
+            checkForUpdates = defaults.bool(forKey: "checkForUpdates")
+        } else {
+            checkForUpdates = true
+        }
+        dismissedUpdateVersion = defaults.string(forKey: "dismissedUpdateVersion") ?? ""
         discovery.onChange = { [weak self] list in
             guard let self else { return }
             self.bonjourServers = list
@@ -284,6 +328,9 @@ final class AppModel: ObservableObject {
             await installHelperAsync(forceUpgrade: true)
         }
         Task {
+            await checkForUpdatesNow(force: false)
+        }
+        Task {
             while true {
                 await refresh()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -366,6 +413,9 @@ final class AppModel: ObservableObject {
         tick += 1
         if tick % 6 == 1 {
             await probeLocal()
+        }
+        if tick % 120 == 0 {
+            Task { await checkForUpdatesNow(force: false) }
         }
         await refreshHelper()
         guard server != nil else { link = .none; return }
@@ -957,5 +1007,130 @@ final class AppModel: ObservableObject {
         default:
             await installDaemonPrivileged(blockerdPath: blockerdURL.path)
         }
+    }
+
+    // MARK: Release Update Checker
+
+    private struct UpdateManifest: Decodable {
+        let version: String
+    }
+
+    func checkForUpdatesNow(force: Bool = true) async {
+        if !force {
+            guard checkForUpdates, !isCheckingUpdate else { return }
+            let ttl: TimeInterval = (updateError == nil) ? 86_400 : 3_600
+            if let last = lastUpdateCheck, Date().timeIntervalSince(last) < ttl {
+                return
+            }
+        }
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        defer { isCheckingUpdate = false }
+
+        let urlStr = ProcessInfo.processInfo.environment["BLOCKERD_UPDATE_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: (urlStr?.isEmpty == false ? urlStr! : "https://downloads.blockerd.app/latest/latest.json")) else {
+            return
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("BlockerD-macOS/\(bundledAppVersion)", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                lastUpdateCheck = Date()
+                updateCheckedAt = lastUpdateCheck
+                updateError = "HTTP \(http.statusCode)"
+                return
+            }
+            let manifest = try JSONDecoder().decode(UpdateManifest.self, from: data)
+            let cleaned = manifest.version.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: #"^v"#, with: "", options: .regularExpression)
+            lastUpdateCheck = Date()
+            updateCheckedAt = lastUpdateCheck
+            if cleaned.isEmpty {
+                updateError = "Invalid update manifest"
+                return
+            }
+            latestAppVersion = cleaned
+            updateError = nil
+            if force {
+                dismissedUpdateVersion = ""
+            }
+        } catch {
+            lastUpdateCheck = Date()
+            updateCheckedAt = lastUpdateCheck
+            updateError = error.localizedDescription
+        }
+    }
+
+    func dismissUpdate() {
+        if let latest = latestAppVersion {
+            dismissedUpdateVersion = latest
+        }
+    }
+
+    func openUpdateDownload() {
+        NSWorkspace.shared.open(updateDownloadURL)
+    }
+
+    func openUpdateReleaseNotes() {
+        NSWorkspace.shared.open(updateReleaseNotesURL)
+    }
+
+    func copyBrewUpgradeCommand() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString("brew upgrade --cask blockerd-app/tap/blockerd", forType: .string)
+        copiedBrewUpgrade = true
+        Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            copiedBrewUpgrade = false
+        }
+    }
+
+    static func isNewerVersion(_ candidate: String, than current: String) -> Bool {
+        let cur = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^v"#, with: "", options: .regularExpression)
+        let cand = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^v"#, with: "", options: .regularExpression)
+        guard !cur.isEmpty, cur != "dev", cur != "0.0.0-dev", !cand.isEmpty else { return false }
+        guard let pa = parseSemVer(cand), let pb = parseSemVer(cur) else { return false }
+        for i in 0 ..< 3 {
+            if pa.core[i] != pb.core[i] { return pa.core[i] > pb.core[i] }
+        }
+        if pa.pre.isEmpty && pb.pre.isEmpty { return false }
+        if pa.pre.isEmpty { return true }
+        if pb.pre.isEmpty { return false }
+        let n = min(pa.pre.count, pb.pre.count)
+        for i in 0 ..< n {
+            let ai = pa.pre[i], bi = pb.pre[i]
+            if ai == bi { continue }
+            if let an = Int(ai), let bn = Int(bi) { return an > bn }
+            if Int(ai) != nil { return false }
+            if Int(bi) != nil { return true }
+            return ai > bi
+        }
+        return pa.pre.count > pb.pre.count
+    }
+
+    private static func parseSemVer(_ raw: String) -> (core: [Int], pre: [String])? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("v") { s.removeFirst() }
+        if let plus = s.firstIndex(of: "+") { s = String(s[..<plus]) }
+        var prePart = ""
+        if let dash = s.firstIndex(of: "-") {
+            prePart = String(s[s.index(after: dash)...])
+            s = String(s[..<dash])
+        }
+        let parts = s.split(separator: ".")
+        guard parts.count == 2 || parts.count == 3 else { return nil }
+        var core = [0, 0, 0]
+        for (i, p) in parts.enumerated() {
+            guard let n = Int(p), n >= 0 else { return nil }
+            core[i] = n
+        }
+        let pre = prePart.isEmpty ? [] : prePart.split(separator: ".").map(String.init)
+        return (core, pre)
     }
 }

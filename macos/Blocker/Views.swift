@@ -486,6 +486,41 @@ struct ProtectionView: View {
                         .glassCard(radius: 14, stroke: [Theme.coral.opacity(0.6), Theme.amber.opacity(0.35)])
                     }
 
+                    // Release update banner
+                    if m.showUpdateBanner, let latest = m.latestAppVersion {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(theme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("BlockerD v\(latest) is available")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                Text("You are running v\(m.bundledAppVersion). Download the new release or upgrade via Homebrew.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.white.opacity(0.65))
+                            }
+                            Spacer()
+                            Button(m.copiedBrewUpgrade ? "Copied!" : "Copy brew upgrade") {
+                                m.copyBrewUpgradeCommand()
+                            }
+                            .buttonStyle(ModernSecondaryButtonStyle(size: .small))
+                            Button("Download") {
+                                m.openUpdateDownload()
+                            }
+                            .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
+                            Button {
+                                m.dismissUpdate()
+                            } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .buttonStyle(ModernIconButtonStyle(color: .white.opacity(0.6), size: 24))
+                            .help("Dismiss until next release")
+                        }
+                        .padding(12)
+                        .glassCard(radius: 14, stroke: [theme.accent.opacity(0.55), theme.accent.opacity(0.25)])
+                    }
+
                     // HERO: startup setup card, or the normal status card
                     if m.needsLocalSetup {
                         LocalConnectCard(m: m)
@@ -1966,7 +2001,7 @@ struct SettingsView: View {
 
     private var aboutCard: some View {
         ModernCard(title: "About BlockerD", systemImage: "info.circle", badgeColor: .blue) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("BlockerD for macOS")
                         .font(.system(size: 14, weight: .bold))
@@ -1981,6 +2016,58 @@ struct SettingsView: View {
                 Text("Includes MIT-licensed community blocklists from StevenBlack/hosts and The Block List Project.")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
+
+                Divider()
+                    .opacity(0.25)
+
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Check for updates automatically (daily)")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text("Checks downloads.blockerd.app once per day for new releases. No telemetry is sent.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $m.checkForUpdates)
+                        .labelsHidden()
+                        .toggleStyle(ModernSwitchStyle(color: theme.accent))
+                        .fixedSize()
+                }
+
+                HStack(spacing: 8) {
+                    if m.updateAvailable, let latest = m.latestAppVersion {
+                        StatusBadge(text: "v\(latest) available", color: theme.accent)
+                    } else if let err = m.updateError {
+                        Text("Last check failed: \(err)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.coral)
+                    } else if let checked = m.updateCheckedAt {
+                        Text("Up to date · Checked \(checked.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Not checked yet")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if m.updateAvailable {
+                        Button(m.copiedBrewUpgrade ? "Copied!" : "Copy brew") {
+                            m.copyBrewUpgradeCommand()
+                        }
+                        .buttonStyle(ModernSecondaryButtonStyle(size: .small))
+                        Button("Download") {
+                            m.openUpdateDownload()
+                        }
+                        .buttonStyle(ModernPrimaryButtonStyle(color: theme.accent, size: .small))
+                    }
+                    Button(m.isCheckingUpdate ? "Checking…" : "Check Now") {
+                        Task { await m.checkForUpdatesNow(force: true) }
+                    }
+                    .buttonStyle(ModernSecondaryButtonStyle(size: .small))
+                    .disabled(m.isCheckingUpdate)
+                }
             }
         }
     }
@@ -2167,6 +2254,12 @@ struct MenuContent: View {
             NSApp.activate(ignoringOtherApps: true)
         }
         .keyboardShortcut("o", modifiers: .command)
+
+        if m.updateAvailable, let latest = m.latestAppVersion {
+            Button("Update Available (v\(latest))…") {
+                m.openUpdateDownload()
+            }
+        }
 
         Divider()
 

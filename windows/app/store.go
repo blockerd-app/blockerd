@@ -26,11 +26,13 @@ func newFileStore() *fileStore {
 }
 
 type persistedDoc struct {
-	ClientID   string                `json:"clientID"`
-	Known      []backend.KnownServer `json:"known"`
-	SelectedID string                `json:"selectedID"`
-	DNSMethod  string                `json:"dnsMethod"`
-	ProbePorts string                `json:"probePorts"`
+	ClientID               string                `json:"clientID"`
+	Known                  []backend.KnownServer `json:"known"`
+	SelectedID             string                `json:"selectedID"`
+	DNSMethod              string                `json:"dnsMethod"`
+	ProbePorts             string                `json:"probePorts"`
+	CheckUpdates           *bool                 `json:"checkUpdates,omitempty"`
+	DismissedUpdateVersion string                `json:"dismissedUpdateVersion,omitempty"`
 }
 
 func (s *fileStore) Load() (backend.Persisted, bool) {
@@ -45,6 +47,7 @@ func (s *fileStore) Load() (backend.Persisted, bool) {
 	return backend.Persisted{
 		ClientID: doc.ClientID, Known: doc.Known, SelectedID: doc.SelectedID,
 		DNSMethod: doc.DNSMethod, ProbePorts: doc.ProbePorts,
+		CheckUpdates: doc.CheckUpdates, DismissedUpdateVersion: doc.DismissedUpdateVersion,
 	}, true
 }
 
@@ -52,6 +55,7 @@ func (s *fileStore) Save(p backend.Persisted) {
 	doc := persistedDoc{
 		ClientID: p.ClientID, Known: p.Known, SelectedID: p.SelectedID,
 		DNSMethod: p.DNSMethod, ProbePorts: p.ProbePorts,
+		CheckUpdates: p.CheckUpdates, DismissedUpdateVersion: p.DismissedUpdateVersion,
 	}
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

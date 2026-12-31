@@ -189,21 +189,21 @@ export default function Categories({ standalone = false, readOnly = false }: { s
   const cats = useQuery({
     queryKey: ["categories"],
     queryFn: api.categories,
-    refetchInterval: 4000,
+    refetchInterval: 30000,
   });
 
   const clients = useQuery({
     queryKey: ["clients"],
     queryFn: api.clients,
     enabled: !standalone,
-    refetchInterval: 5000,
+    refetchInterval: 60000,
   });
 
   const groupsQ = useQuery({
     queryKey: ["groups"],
     queryFn: api.groups,
     enabled: !standalone,
-    refetchInterval: 5000,
+    refetchInterval: 60000,
   });
 
   const invalidate = () => {

@@ -3,8 +3,10 @@ import type {AppState} from '../lib/useAppState';
 import {
     ConnectLocal,
     DismissSetup,
+    DismissUpdate,
     FlushCache,
     InstallLocalService,
+    OpenInBrowser,
     Pause,
     PauseOptions,
     SetBlocking,
@@ -17,7 +19,10 @@ import Switch from '../components/Switch';
 import {
     Activity,
     AlertTriangle,
+    ArrowUpCircle,
     Check,
+    Download,
+    ExternalLink,
     Globe,
     KeyRound,
     ListChecks,
@@ -27,6 +32,7 @@ import {
     ShieldBan,
     ShieldCheck,
     ShieldHalf,
+    X,
     Zap,
 } from 'lucide-react';
 
@@ -211,6 +217,55 @@ export default function Protection({
             <div className="page-scroll">
                 <div className="panel">
                     {state.banner && <div className="banner">{state.banner}</div>}
+
+                    {state.updateAvailable &&
+                        state.latestVersion &&
+                        state.dismissedUpdateVersion !== state.latestVersion && (
+                            <div className="update-banner-card">
+                                <div className="warning-banner-body">
+                                    <ArrowUpCircle size={18} className="update-banner-icon" />
+                                    <div>
+                                        <div className="reset-action-title">
+                                            BlockerD v{state.latestVersion} is available
+                                        </div>
+                                        <p className="muted" style={{margin: 0}}>
+                                            You are running v{state.appVersion || 'dev'}. Download the latest release for{' '}
+                                            {isWindows ? 'Windows' : os === 'darwin' ? 'macOS' : 'Linux'}.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="row" style={{flexShrink: 0}}>
+                                    <button
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() =>
+                                            OpenInBrowser(
+                                                state.updateDownloadURL || 'https://blockerd.app/#download',
+                                            )
+                                        }
+                                    >
+                                        <Download size={13} />
+                                        <span>Download</span>
+                                    </button>
+                                    {state.updateReleaseNotesURL && (
+                                        <button
+                                            className="btn btn-secondary btn-sm"
+                                            onClick={() => OpenInBrowser(state.updateReleaseNotesURL)}
+                                        >
+                                            <span>Notes</span>
+                                            <ExternalLink size={12} />
+                                        </button>
+                                    )}
+                                    <button
+                                        className="btn btn-ghost btn-sm"
+                                        onClick={() => DismissUpdate(state.latestVersion)}
+                                        title="Dismiss until next release"
+                                        aria-label="Dismiss update notification"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                     {state.daemonVersionMismatch && (
                         <div className="warning-banner-card">

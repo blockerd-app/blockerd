@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Category, CategoryUpdate, Client, ClientGroup, Rule } from "../api";
 import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/ConfirmDialog";
 import Modal from "../components/Modal";
 import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
@@ -80,6 +81,7 @@ function ClientManageModal({
   onIssueToken: (c: Client) => void;
 }) {
   const toast = useToast();
+  const confirmDialog = useConfirm();
   const [tab, setTab] = useState<ManageTab>("overview");
   const [catSearch, setCatSearch] = useState("");
   const [busyCatId, setBusyCatId] = useState<string | null>(null);
@@ -796,11 +798,15 @@ function ClientManageModal({
                     <button
                       type="button"
                       className="btn btn-sm btn-danger-outline"
-                      onClick={() =>
-                        confirm(
-                          `Revoke ${client.name}'s access? It will no longer be able to manage its rules.`,
-                        ) && revokeClient.mutate(true)
-                      }
+                      onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: `Revoke ${client.name}'s Access?`,
+                          message: `${client.name} will immediately lose access to manage its rules and connect with its current token.`,
+                          confirmLabel: "Revoke Access",
+                          tone: "danger",
+                        });
+                        if (ok) revokeClient.mutate(true);
+                      }}
                     >
                       Revoke Access
                     </button>
@@ -822,10 +828,15 @@ function ClientManageModal({
                 <button
                   type="button"
                   className="btn btn-sm btn-danger-outline"
-                  onClick={() =>
-                    confirm(`Remove ${client.name} and its client-specific bindings?`) &&
-                    deleteClient.mutate()
-                  }
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: `Remove ${client.name}?`,
+                      message: `This deletes ${client.name}'s profile, IP bindings, and device-specific rules.`,
+                      confirmLabel: "Remove Client",
+                      tone: "danger",
+                    });
+                    if (ok) deleteClient.mutate();
+                  }}
                 >
                   <Trash2 size={13} />
                   <span>Remove Client</span>
@@ -858,6 +869,7 @@ function Row({
   togglePause: () => void;
   onManage: () => void;
 }) {
+  const confirmDialog = useConfirm();
   const primaryIP = c.ips[0] ?? "";
   const extraIPCount = Math.max(0, c.ips.length - 1);
   const knownVendor = c.vendor && c.vendor !== "Private MAC" ? c.vendor : "";
@@ -872,7 +884,7 @@ function Row({
 
   return (
     <tr className="client-row-clickable" onClick={onManage}>
-      <td>
+      <td className="col-fluid">
         <div className="client-name-cell">
           <span
             className={`client-device-icon ${c.vendor || c.device_type ? "identified" : ""}`}
@@ -943,12 +955,12 @@ function Row({
         )}
       </td>
       <td
-        className="cell-time"
+        className="col-time cell-time"
         title={c.last_seen ? new Date(c.last_seen * 1000).toLocaleString() : "Never seen"}
       >
         {formatLastSeen(c.last_seen)}
       </td>
-      <td className="text-right" onClick={(e) => e.stopPropagation()}>
+      <td className="col-actions-4 text-right" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           {!readOnly && (
             <button
@@ -973,7 +985,15 @@ function Row({
               className="btn-icon-table ghost"
               title={`Remove client ${c.name}`}
               aria-label={`Remove ${c.name}`}
-              onClick={() => confirm(`Remove ${c.name}?`) && del()}
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: `Remove ${c.name}?`,
+                  message: `Remove ${c.name} and its client-specific bindings and rules?`,
+                  confirmLabel: "Remove",
+                  tone: "danger",
+                });
+                if (ok) del();
+              }}
             >
               <Trash2 size={14} />
             </button>
@@ -987,15 +1007,16 @@ function Row({
 export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const clients = useQuery({ queryKey: ["clients"], queryFn: api.clients, refetchInterval: 5000 });
-  const pending = useQuery({ queryKey: ["pending"], queryFn: api.pending, refetchInterval: 4000 });
+  const confirmDialog = useConfirm();
+  const clients = useQuery({ queryKey: ["clients"], queryFn: api.clients, refetchInterval: 15000 });
+  const pending = useQuery({ queryKey: ["pending"], queryFn: api.pending, refetchInterval: 15000 });
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: api.categories,
-    refetchInterval: 5000,
+    refetchInterval: 60000,
   });
-  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, refetchInterval: 5000 });
-  const groupsQ = useQuery({ queryKey: ["groups"], queryFn: api.groups, refetchInterval: 10000 });
+  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, refetchInterval: 60000 });
+  const groupsQ = useQuery({ queryKey: ["groups"], queryFn: api.groups, refetchInterval: 60000 });
 
   const [view, setView] = useState<"devices" | "groups">("devices");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -1100,7 +1121,15 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
   });
 
   const newToken = async (c: Client) => {
-    if (!confirm(`Create a new token for ${c.name}? The current token will stop working.`)) return;
+    if (c.enrolled) {
+      const ok = await confirmDialog({
+        title: `Generate New Token for ${c.name}?`,
+        message: `The existing token for ${c.name} will stop working immediately and the device will need the new token to reconnect.`,
+        confirmLabel: "Generate Token",
+        tone: "warning",
+      });
+      if (!ok) return;
+    }
     try {
       const { token } = await api.issueToken(c.id);
       setIssuedToken({ name: c.name, token });
@@ -1526,7 +1555,7 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
                           <th className="col-fluid">Device</th>
                           <th className="col-scope">Policy</th>
                           <th className="col-time">Last Active</th>
-                          <th className="col-actions-3 text-right">Actions</th>
+                          <th className="col-actions-4 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody>

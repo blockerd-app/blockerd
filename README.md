@@ -63,6 +63,7 @@ BlockerD uses an **Open-Core** model. Everything in this repository is 100% open
 | Native macOS App (incl. Corporate VPN Split-DNS) & Linux / Pi / Docker Packages | Yes | Yes |
 | Layer-1 Local AI Threat Intel (DGA, Tunneling, Phishing) | — | Pro |
 | Layer-2 LLM Domain Explainer & Security Digest (BYO LLM / Ollama) | — | Pro |
+| Built-in MCP Server (`/mcp` Streamable HTTP, Scoped Tokens & Audit Log) | — | Pro |
 | Enterprise Admin Portal SSO (OIDC & SAML 2.0 + RBAC) | — | Pro |
 
 Commercial Pro modules plug into the open extension hooks in [`internal/ext/ext.go`](internal/ext/ext.go) and are distributed via official releases at [blockerd.app](https://blockerd.app).

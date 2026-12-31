@@ -17,6 +17,7 @@ import EncryptedDNS from './pages/EncryptedDNS'
 import Alerts from './pages/Alerts'
 import CachePanel from './pages/CachePanel'
 import MyRules from './pages/MyRules'
+import Updates from './pages/Updates'
 import Modal from './components/Modal'
 import Select from './components/Select'
 import ThemePalettePicker from './components/ThemePalettePicker'
@@ -57,6 +58,9 @@ import {
   Smartphone,
   Lock,
   Bell,
+  ArrowUpCircle,
+  Bot,
+  X,
 } from 'lucide-react'
 
 const PAUSES: [string, number][] = [
@@ -94,7 +98,9 @@ const SETTINGS_SUBTABS = [
   { id: 'Alerts', label: 'Alert Webhooks', desc: 'Slack, Discord, ntfy & Gotify', icon: Bell },
   { id: 'DNS cache', label: 'DNS Cache', desc: 'Inspect & purge cached records', icon: Database },
   { id: 'SSO & Access', label: 'SSO & Access', desc: 'OIDC, SAML & roles', icon: KeyRound },
+  { id: 'MCP Server', label: 'MCP Server', desc: 'AI agents & automation', icon: Bot },
   { id: 'Backup & restore', label: 'Backup & Restore', desc: 'Export & import config', icon: CloudSync },
+  { id: 'Updates', label: 'Updates', desc: 'Version & release checks', icon: ArrowUpCircle },
 ] as const
 
 const CLIENT_TABS = [
@@ -114,6 +120,41 @@ export default function App() {
   const admin = me.data?.role === 'admin'
   const readOnly = me.data?.role === 'readonly'
   const portalUser = admin || readOnly
+  const upd = useQuery({
+    queryKey: ['update-status'],
+    queryFn: api.updateStatus,
+    enabled: !!me.data && portalUser,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  })
+  const [dismissedUpdate, setDismissedUpdate] = useState<string>(() => {
+    try {
+      return localStorage.getItem('blockerd.update.dismissed') ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const showUpdatePill =
+    portalUser &&
+    !!upd.data?.update_available &&
+    !!upd.data?.latest_version &&
+    dismissedUpdate !== upd.data.latest_version
+  const dismissUpdate = (ver: string) => {
+    setDismissedUpdate(ver)
+    try {
+      localStorage.setItem('blockerd.update.dismissed', ver)
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const clearDismissedUpdate = () => {
+    setDismissedUpdate('')
+    try {
+      localStorage.removeItem('blockerd.update.dismissed')
+    } catch {
+      // ignore storage errors
+    }
+  }
   const standalone = me.data?.mode === 'standalone'
   const proLicensed = proAvailable && !!lic.data?.licensed
   const tabs = portalUser
@@ -122,6 +163,7 @@ export default function App() {
 
   const settingsSubTabs = SETTINGS_SUBTABS.filter((st) => {
     if (st.id === 'SSO & Access') return proAvailable && admin && !standalone
+    if (st.id === 'MCP Server') return proAvailable && admin
     if (st.id === 'Backup & restore') return admin
     return true
   })
@@ -215,7 +257,7 @@ export default function App() {
     queryKey: ['blocking', portalUser],
     enabled: !!me.data,
     queryFn: () => api.blocking(!portalUser),
-    refetchInterval: 5000,
+    refetchInterval: 15000,
   })
 
   const toggle = useMutation({
@@ -547,6 +589,31 @@ export default function App() {
               <span>{me.data.client.name}</span>
             </span>
           )}
+          {showUpdatePill && upd.data?.latest_version && (
+            <div className="update-header-pill" title={`BlockerD v${upd.data.latest_version} is available`}>
+              <button
+                type="button"
+                className="update-pill-main"
+                onClick={() => {
+                  setSettingsSub('Updates')
+                  setChosen('Settings')
+                  setOpenMenu(null)
+                }}
+              >
+                <ArrowUpCircle size={13} />
+                <span>Update v{upd.data.latest_version}</span>
+              </button>
+              <button
+                type="button"
+                className="update-pill-dismiss"
+                onClick={() => dismissUpdate(upd.data!.latest_version!)}
+                title="Dismiss for this version"
+                aria-label="Dismiss update notification"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
           {proAvailable && (
             <button
               className={`pro-header-pill ${proLicensed ? 'active' : ''}`}
@@ -674,7 +741,7 @@ export default function App() {
                   <span className="nav-dropdown-text">
                     <span className="nav-dropdown-title">
                       {st.label}
-                      {st.id === 'SSO & Access' && !proLicensed && (
+                      {(st.id === 'SSO & Access' || st.id === 'MCP Server') && !proLicensed && (
                         <span className="sub-nav-pro">PRO</span>
                       )}
                     </span>
@@ -751,7 +818,13 @@ export default function App() {
           {tab === 'Settings' && activeSettingsSub === 'SSO & Access' && proAvailable && proExt.SSO && admin && !standalone && (
             <proExt.SSO license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />
           )}
+          {tab === 'Settings' && activeSettingsSub === 'MCP Server' && proAvailable && proExt.MCP && admin && (
+            <proExt.MCP license={lic.data} onOpenLicenseModal={() => setShowLicenseModal(true)} />
+          )}
           {tab === 'Settings' && activeSettingsSub === 'Backup & restore' && admin && <Transfer />}
+          {tab === 'Settings' && activeSettingsSub === 'Updates' && (
+            <Updates readOnly={readOnly} onClearDismissed={clearDismissedUpdate} />
+          )}
 
           {tab === 'My rules' && <MyRules />}
         </div>

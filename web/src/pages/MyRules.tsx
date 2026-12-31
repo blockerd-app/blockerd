@@ -12,7 +12,7 @@ export default function MyRules() {
   const toast = useToast()
   const [domain, setDomain] = useState('')
   const [kind, setKind] = useState<Rule['kind']>('deny')
-  const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules, refetchInterval: 5000 })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules, refetchInterval: 30000 })
 
   const done = () => {
     qc.invalidateQueries({ queryKey: ['rules'] })

@@ -226,12 +226,12 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
   const [kind, setKind] = useState<Rule["kind"]>("deny");
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
-  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, refetchInterval: 5000 });
+  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, refetchInterval: 30000 });
   const clients = useQuery({
     queryKey: ["clients"],
     queryFn: api.clients,
     enabled: !standalone,
-    refetchInterval: 5000,
+    refetchInterval: 60000,
   });
 
   const [searchQuery, setSearchQuery] = useState("");

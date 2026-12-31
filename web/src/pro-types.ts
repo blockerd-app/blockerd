@@ -12,6 +12,11 @@ export interface SSOProps {
   onOpenLicenseModal?: () => void
 }
 
+export interface MCPProps {
+  license?: LicenseStatus
+  onOpenLicenseModal?: () => void
+}
+
 export interface LicenseModalProps {
   isOpen: boolean
   onClose: () => void
@@ -32,6 +37,7 @@ export interface ProExtension {
   proEnabled: boolean
   ThreatIntel: ComponentType<ThreatIntelProps> | null
   SSO: ComponentType<SSOProps> | null
+  MCP: ComponentType<MCPProps> | null
   LicenseModal: ComponentType<LicenseModalProps> | null
   DomainExplainModal: ComponentType<DomainExplainModalProps> | null
 }

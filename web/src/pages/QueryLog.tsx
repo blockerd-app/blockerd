@@ -243,6 +243,17 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
   }, [initialClient])
 
   const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients, retry: false, enabled: !isClient }) // admin / read-only portal
+  const intelAccess = useQuery({
+    queryKey: ['intel-summary-access'],
+    queryFn: () => api.intelSummary(24),
+    enabled: proAvailable && !!license?.licensed && (isClient || readOnly),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const canExplainAI =
+    !isClient && !readOnly
+      ? true
+      : !!license?.licensed && !!intelAccess.data?.ai_explain_allowed
   const clientByIP = Object.fromEntries(
     clients.data?.flatMap((c) => c.ips.map((ip) => [ip, c])) ?? []
   )
@@ -397,8 +408,24 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
     clientOptions.unshift({ value: clientFilter, label: clientFilter })
   }
 
-  // New queries stream in on page 1 when no text/status filter is active (supports live per-client filtering!)
-  const streaming = live && page === 1 && !search && !status
+  // Pause live SSE stream whenever the browser tab is hidden so background tabs use zero battery/radio.
+  const [tabVisible, setTabVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden
+  )
+  useEffect(() => {
+    const onVis = () => {
+      const vis = !document.hidden
+      setTabVisible(vis)
+      if (vis) {
+        qc.invalidateQueries({ queryKey: ['queries'] })
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [qc])
+
+  // New queries stream in on page 1 when visible and no text/status filter is active.
+  const streaming = live && tabVisible && page === 1 && !search && !status
   useEffect(() => {
     setFresh([])
   }, [data.dataUpdatedAt, clientFilter])
@@ -409,12 +436,29 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
     const es = new EventSource(
       '/api/stream' + (token() ? `?token=${encodeURIComponent(token())}` : '')
     )
+    // Batch incoming DNS events every 400ms so bursts don't re-render React on every packet.
+    let pending: Query[] = []
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const flush = () => {
+      timer = null
+      if (!pending.length) return
+      const batch = pending
+      pending = []
+      setFresh((r) => [...batch, ...r].slice(0, MAX_LIVE_BUFFER))
+    }
     es.onmessage = (e) => {
       const q = JSON.parse(e.data) as Query
       if (allowed && !allowed.has(q.client)) return
-      setFresh((r) => [q, ...r].slice(0, MAX_LIVE_BUFFER))
+      pending.unshift(q)
+      if (pending.length > MAX_LIVE_BUFFER) pending.length = MAX_LIVE_BUFFER
+      if (!timer) {
+        timer = setTimeout(flush, 400)
+      }
     }
-    return () => es.close()
+    return () => {
+      if (timer) clearTimeout(timer)
+      es.close()
+    }
   }, [streaming, clientFilter, allowedStreamKey])
 
   const loaded = data.data?.rows ?? []
@@ -641,7 +685,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
                     >
                       <SearchCode size={14} />
                     </button>
-                    {proAvailable && proExt.DomainExplainModal && (
+                    {proAvailable && proExt.DomainExplainModal && canExplainAI && (
                       <button
                         type="button"
                         className="qaction-btn explain"

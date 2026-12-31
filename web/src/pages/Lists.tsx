@@ -9,7 +9,7 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
   const qc = useQueryClient()
   const toast = useToast()
   const [url, setUrl] = useState('')
-  const lists = useQuery({ queryKey: ['lists'], queryFn: api.lists, refetchInterval: 4000 })
+  const lists = useQuery({ queryKey: ['lists'], queryFn: api.lists, refetchInterval: 30000 })
 
   const done = () => {
     qc.invalidateQueries({ queryKey: ['lists'] })

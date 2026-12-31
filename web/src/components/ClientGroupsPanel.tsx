@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, Category, Client, ClientGroup, GroupColor } from '../api'
 import { useToast } from './Toast'
+import { useConfirm } from './ConfirmDialog'
 import Modal from './Modal'
 import Pagination, { useClientPagination } from './Pagination'
 import { Users, Plus, Pencil, Trash2, Laptop, Layers, Search } from 'lucide-react'
@@ -56,6 +57,7 @@ export default function ClientGroupsPanel({
 }: ClientGroupsPanelProps) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirmDialog = useConfirm()
 
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -252,10 +254,14 @@ export default function ClientGroupsPanel({
                         className="btn-icon-table ghost"
                         title="Delete group"
                         disabled={del.isPending}
-                        onClick={() => {
-                          if (confirm(`Delete group "${g.name}"? Member devices will not be deleted.`)) {
-                            del.mutate(g)
-                          }
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: `Delete Group "${g.name}"?`,
+                            message: `Delete group "${g.name}"? Member devices will remain intact and will no longer inherit this group's policies.`,
+                            confirmLabel: 'Delete Group',
+                            tone: 'danger',
+                          })
+                          if (ok) del.mutate(g)
                         }}
                       >
                         <Trash2 size={13} />

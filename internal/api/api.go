@@ -65,6 +65,7 @@ type Server struct {
 	SysDNS     bool
 	PFPort     int
 	DataDir    string
+	upd        updateState
 }
 
 // Version is the build version reported by /api/discovery (overridden via -ldflags).
@@ -154,6 +155,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/clients/{id}/token", s.admin(s.issueToken))
 	mux.HandleFunc("GET /api/pfstatus", s.viewer(s.pfStatus))
 	mux.HandleFunc("POST /api/network", s.admin(s.updateNetwork))
+	mux.HandleFunc("GET /api/update", s.viewer(s.getUpdateStatus))
+	mux.HandleFunc("PUT /api/update", s.admin(s.setUpdateConfig))
+	mux.HandleFunc("POST /api/update/check", s.admin(s.checkUpdateNow))
 	if s.Ext != nil && s.Ext.MountRoutes != nil {
 		s.Ext.MountRoutes(mux, coreAPIAdapter{s})
 	}
@@ -196,11 +200,26 @@ func (a coreAPIAdapter) Viewer(h http.HandlerFunc) http.HandlerFunc { return a.s
 func (a coreAPIAdapter) EffectiveMode() string                      { return a.s.effectiveMode() }
 func (a coreAPIAdapter) ServerID() string                           { return a.s.ID }
 func (a coreAPIAdapter) AdminToken() string                         { return a.s.Token }
-func (a coreAPIAdapter) Store() *store.Store                        { return a.s.Store }
-func (a coreAPIAdapter) Matcher() *blocklist.Matcher                { return a.s.Matcher }
-func (a coreAPIAdapter) Cache() *dns.Cache                          { return a.s.Cache }
-func (a coreAPIAdapter) Changed()                                   { a.s.changed() }
-func (a coreAPIAdapter) Rebuild(force bool)                         { a.s.rebuild(force) }
+func (a coreAPIAdapter) Store() *store.Store         { return a.s.Store }
+func (a coreAPIAdapter) Matcher() *blocklist.Matcher { return a.s.Matcher }
+func (a coreAPIAdapter) Cache() *dns.Cache           { return a.s.Cache }
+func (a coreAPIAdapter) LocalDNS() *localdns.Local   { return a.s.LocalDNS }
+func (a coreAPIAdapter) CategoryCatalog() *blocklist.Catalog {
+	if a.s.Mgr == nil {
+		return nil
+	}
+	return a.s.Mgr.GetCatalog()
+}
+func (a coreAPIAdapter) GetUpstreams() []string {
+	resp := a.s.currentUpstreamsResponse()
+	return resp.Upstreams
+}
+func (a coreAPIAdapter) DebugDomain(domain, qtype, client string, resolve bool) (any, error) {
+	return a.s.runDebugDomain(domain, qtype, client, resolve, "")
+}
+func (a coreAPIAdapter) Version() string    { return Version }
+func (a coreAPIAdapter) Changed()           { a.s.changed() }
+func (a coreAPIAdapter) Rebuild(force bool) { a.s.rebuild(force) }
 func (a coreAPIAdapter) Identity(r *http.Request) ext.Identity {
 	id := who(r)
 	return ext.Identity{

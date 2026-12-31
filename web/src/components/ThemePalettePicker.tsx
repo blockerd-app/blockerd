@@ -3,6 +3,42 @@ import { createPortal } from 'react-dom'
 import { Check, Palette } from 'lucide-react'
 
 export const PALETTE_STORAGE_KEY = 'blockerd.palette'
+export const SCALE_STORAGE_KEY = 'blockerd.ui_scale'
+
+export type UIScale = 'auto' | 'compact' | 'comfortable' | 'large'
+
+const VALID_SCALES = new Set<UIScale>(['auto', 'compact', 'comfortable', 'large'])
+
+const SCALE_OPTIONS: { id: UIScale; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'Adapts to screen width & Retina DPI' },
+  { id: 'compact', label: 'Compact', hint: 'Dense layout (94%)' },
+  { id: 'comfortable', label: 'Medium', hint: 'Comfortable reading (112%)' },
+  { id: 'large', label: 'Large', hint: 'High-readability scale (122%)' },
+]
+
+export function loadSavedScale(): UIScale {
+  try {
+    const saved = localStorage.getItem(SCALE_STORAGE_KEY) as UIScale | null
+    if (saved && VALID_SCALES.has(saved)) return saved
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto'
+}
+
+export function applyScale(scale: UIScale): void {
+  const clean: UIScale = VALID_SCALES.has(scale) ? scale : 'auto'
+  if (clean === 'auto') {
+    document.documentElement.removeAttribute('data-scale')
+  } else {
+    document.documentElement.setAttribute('data-scale', clean)
+  }
+  try {
+    localStorage.setItem(SCALE_STORAGE_KEY, clean)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface ThemePalette {
   id: string
@@ -107,6 +143,7 @@ export function applyPalette(id: string): void {
 export default function ThemePalettePicker({ theme }: { theme: 'light' | 'dark' }) {
   const [open, setOpen] = useState(false)
   const [palette, setPalette] = useState<string>(() => loadSavedPalette())
+  const [scale, setScale] = useState<UIScale>(() => loadSavedScale())
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const btnRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -114,6 +151,10 @@ export default function ThemePalettePicker({ theme }: { theme: 'light' | 'dark' 
   useEffect(() => {
     applyPalette(palette)
   }, [palette])
+
+  useEffect(() => {
+    applyScale(scale)
+  }, [scale])
 
   useEffect(() => {
     if (!open) return
@@ -219,6 +260,29 @@ export default function ThemePalettePicker({ theme }: { theme: 'light' | 'dark' 
                   </button>
                 )
               })}
+            </div>
+            <div className="palette-scale-section">
+              <div className="palette-popover-head" style={{ borderBottom: 'none', paddingBottom: 0, marginBottom: 0 }}>
+                <span className="palette-popover-title">Display Text Size</span>
+                <span className="palette-popover-mode">
+                  {SCALE_OPTIONS.find((o) => o.id === scale)?.label ?? 'Auto'}
+                </span>
+              </div>
+              <div className="segmented-control palette-scale-control" role="radiogroup" aria-label="Display text size">
+                {SCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={scale === opt.id}
+                    title={opt.hint}
+                    className={`segment-btn ${scale === opt.id ? 'active' : ''}`}
+                    onClick={() => setScale(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>,
           document.body,

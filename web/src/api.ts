@@ -528,6 +528,17 @@ export type NewRule = {
   scope: "all" | "clients" | "self";
   clients?: string[];
 };
+export type UpdateStatus = {
+  enabled: boolean;
+  current_version: string;
+  latest_version?: string;
+  update_available: boolean;
+  download_url: string;
+  release_notes_url?: string;
+  checked_at?: number;
+  error?: string;
+};
+
 export type LicenseStatus = {
   licensed: boolean;
   plan: string;
@@ -565,6 +576,7 @@ export type ThreatSummary = {
   by_kind: Record<string, number>;
   mode: "off" | "monitor" | "auto-block";
   ai_provider: string;
+  ai_explain_allowed?: boolean;
 };
 export type ThreatEventsPage = {
   rows: ThreatEvent[];
@@ -583,6 +595,8 @@ export type AIProviderPublic = {
   base_url: string;
   model: string;
   has_api_key: boolean;
+  client_access: "off" | "selected" | "all";
+  client_ids: string[];
 };
 export type IntelConfigResp = {
   intel: IntelConfig;
@@ -878,7 +892,14 @@ export const api = {
   intelConfig: () => req<IntelConfigResp>("/api/intel/config"),
   setIntelConfig: (body: {
     intel?: IntelConfig;
-    ai?: { provider: string; base_url: string; model: string; api_key?: string };
+    ai?: {
+      provider: string;
+      base_url: string;
+      model: string;
+      api_key?: string;
+      client_access?: "off" | "selected" | "all";
+      client_ids?: string[];
+    };
     clear_api_key?: boolean;
   }) => req<IntelConfigResp>("/api/intel/config", send("PUT", body)),
   testAIProvider: (override?: { provider: string; base_url: string; model: string; api_key?: string }) =>
@@ -886,4 +907,62 @@ export const api = {
   aiExplain: (domain: string, qtype = "A", refresh = false) =>
     req<DomainExplanation>("/api/ai/explain", send("POST", { domain, qtype, refresh })),
   aiDigest: (hours = 24) => req<SecurityDigest>(`/api/ai/digest?hours=${hours}`, send("POST")),
+  updateStatus: () => req<UpdateStatus>("/api/update"),
+  checkUpdate: () => req<UpdateStatus>("/api/update/check", send("POST")),
+  setUpdateCheck: (enabled: boolean) => req<UpdateStatus>("/api/update", send("PUT", { enabled })),
+  mcpConfig: () => req<MCPConfigResp>("/api/mcp/config"),
+  setMCPConfig: (body: Partial<MCPConfig>) =>
+    req<MCPConfigResp>("/api/mcp/config", send("PUT", body)),
+  createMCPToken: (body: { name: string; scope: "readonly" | "readwrite"; expires_days: number }) =>
+    req<{ token: MCPToken; secret: string }>("/api/mcp/tokens", send("POST", body)),
+  deleteMCPToken: (id: string) =>
+    req<void>(`/api/mcp/tokens/${encodeURIComponent(id)}`, send("DELETE")),
+  mcpAudit: (limit = 100) => req<{ entries: MCPAuditEntry[] }>(`/api/mcp/audit?limit=${limit}`),
+  clearMCPAudit: () => req<void>("/api/mcp/audit", send("DELETE")),
 };
+
+export interface MCPConfig {
+  enabled: boolean;
+  allow_writes: boolean;
+  rate_limit_rpm: number;
+  audit_retention: number;
+}
+
+export interface MCPToken {
+  id: string;
+  name: string;
+  prefix: string;
+  scope: "readonly" | "readwrite";
+  created_at: number;
+  last_used_at?: number;
+  expires_at?: number;
+  expired?: boolean;
+}
+
+export interface MCPToolSummary {
+  name: string;
+  description: string;
+  scope: "readonly" | "readwrite";
+  category: string;
+}
+
+export interface MCPConfigResp {
+  config: MCPConfig;
+  tokens: MCPToken[];
+  tools: MCPToolSummary[];
+  endpoint_path: string;
+  mode: string;
+}
+
+export interface MCPAuditEntry {
+  id: number;
+  timestamp: number;
+  token_id: string;
+  token_name: string;
+  tool: string;
+  scope: string;
+  args_brief?: string;
+  success: boolean;
+  duration_ms: number;
+  error?: string;
+}

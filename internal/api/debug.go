@@ -168,19 +168,34 @@ func formatPauseUntil(until time.Time) string {
 // GET /api/debug/domain?domain=<host>&client=<id-or-ip>&qtype=A&resolve=0|1
 func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 	id := who(r)
-	domain := normalizeDebugDomain(r.URL.Query().Get("domain"))
-	if domain == "" {
-		fail(w, http.StatusBadRequest, fmt.Errorf("enter a valid domain name (e.g. ads.example.com)"))
+	forcedClientID := ""
+	rawClient := ""
+	if !id.portalRead() {
+		forcedClientID = id.client
+	} else {
+		rawClient = r.URL.Query().Get("client")
+	}
+	wantResolve := r.URL.Query().Get("resolve") == "1" || r.URL.Query().Get("resolve") == "true"
+	resp, err := s.runDebugDomain(r.URL.Query().Get("domain"), r.URL.Query().Get("qtype"), rawClient, wantResolve, forcedClientID)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	qtype, qtypeStr := parseDebugQType(r.URL.Query().Get("qtype"))
-	wantResolve := r.URL.Query().Get("resolve") == "1" || r.URL.Query().Get("resolve") == "true"
+	writeJSON(w, resp)
+}
+
+func (s *Server) runDebugDomain(rawDomain, rawQType, rawClient string, wantResolve bool, forcedClientID string) (debugDomainResponse, error) {
+	domain := normalizeDebugDomain(rawDomain)
+	if domain == "" {
+		return debugDomainResponse{}, fmt.Errorf("enter a valid domain name (e.g. ads.example.com)")
+	}
+	qtype, qtypeStr := parseDebugQType(rawQType)
 
 	// Resolve target client (client tokens are locked to their own identity).
 	var clientID, clientName string
-	if !id.portalRead() {
-		clientID = id.client
-	} else if rawClient := strings.TrimSpace(r.URL.Query().Get("client")); rawClient != "" {
+	if forcedClientID != "" {
+		clientID = forcedClientID
+	} else if rawClient = strings.TrimSpace(rawClient); rawClient != "" {
 		if clients, err := s.Store.Clients(); err == nil {
 			lower := strings.ToLower(rawClient)
 			for _, c := range clients {
@@ -857,7 +872,7 @@ func (s *Server) debugDomain(w http.ResponseWriter, r *http.Request) {
 		resp.Resolution = &probe
 	}
 
-	writeJSON(w, resp)
+	return resp, nil
 }
 
 func pluralWord(n int, singular, plural string) string {

@@ -125,6 +125,21 @@ func (a *App) SetProbePorts(ports string) {
 	a.model.SetProbePorts(ports)
 }
 
+func (a *App) CheckForUpdates() string {
+	if err := a.model.CheckForUpdates(context.Background()); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func (a *App) SetCheckUpdates(enabled bool) {
+	a.model.SetCheckUpdates(context.Background(), enabled)
+}
+
+func (a *App) DismissUpdate(version string) {
+	a.model.DismissUpdate(version)
+}
+
 // PauseOptions returns the quick-pause preset list for the frontend to render.
 func (a *App) PauseOptions() []backend.PauseOption {
 	return backend.PauseOptions

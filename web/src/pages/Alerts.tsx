@@ -13,6 +13,7 @@ import {
 import { AlertEventType, AlertProvider, AlertWebhook, api } from '../api'
 import Modal from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { useConfirm } from '../components/ConfirmDialog'
 
 const PROVIDERS: { id: AlertProvider; label: string; placeholder: string; tokenHint: string }[] = [
   {
@@ -97,6 +98,7 @@ const NEW_DRAFT: Draft = {
 export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirmDialog = useConfirm()
 
   const alertsQ = useQuery({
     queryKey: ['alerts'],
@@ -314,7 +316,15 @@ export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
                             type="button"
                             className="btn-icon-table ghost"
                             title="Delete webhook"
-                            onClick={() => confirm(`Delete webhook "${w.name}"?`) && deleteMut.mutate(w.id)}
+                            onClick={async () => {
+                              const ok = await confirmDialog({
+                                title: `Delete Webhook "${w.name}"?`,
+                                message: `Notifications will no longer be delivered to "${w.name}".`,
+                                confirmLabel: 'Delete Webhook',
+                                tone: 'danger',
+                              })
+                              if (ok) deleteMut.mutate(w.id)
+                            }}
                           >
                             <Trash2 size={14} />
                           </button>

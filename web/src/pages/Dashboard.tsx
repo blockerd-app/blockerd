@@ -81,32 +81,32 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const s = useQuery({
     queryKey: ['summary', hours],
     queryFn: () => api.summary(hours),
-    refetchInterval: 5000,
+    refetchInterval: 10000,
   })
   const tl = useQuery({
     queryKey: ['timeline', hours],
     queryFn: () => api.timeline(hours),
-    refetchInterval: 30000,
+    refetchInterval: 60000,
   })
   const requested = useQuery({
     queryKey: ['top', 'all', hours],
     queryFn: () => api.top('all', hours),
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   })
   const blocked = useQuery({
     queryKey: ['top', 'blocked', hours],
     queryFn: () => api.top('blocked', hours),
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   })
   const allowed = useQuery({
     queryKey: ['top', 'allowed', hours],
     queryFn: () => api.top('allowed', hours),
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   })
   const clients = useQuery({
     queryKey: ['clientStats', hours],
     queryFn: () => api.clientStats(hours),
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   })
 
   // Quick Rule mutation

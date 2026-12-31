@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, Schedule, ScheduleAction } from '../api'
 import { useToast } from '../components/Toast'
+import { useConfirm } from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
 import Pagination, { useClientPagination } from '../components/Pagination'
 import {
@@ -108,6 +109,7 @@ export default function Schedules({
 }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirmDialog = useConfirm()
 
   const schedQ = useQuery({
     queryKey: ['schedules'],
@@ -480,10 +482,14 @@ export default function Schedules({
                               className="btn-icon-table ghost"
                               title="Delete schedule"
                               disabled={del.isPending}
-                              onClick={() => {
-                                if (confirm(`Delete schedule "${sc.name}"?`)) {
-                                  del.mutate(sc)
-                                }
+                              onClick={async () => {
+                                const ok = await confirmDialog({
+                                  title: `Delete Schedule "${sc.name}"?`,
+                                  message: `Devices and groups assigned to "${sc.name}" will no longer follow this schedule.`,
+                                  confirmLabel: 'Delete Schedule',
+                                  tone: 'danger',
+                                })
+                                if (ok) del.mutate(sc)
                               }}
                             >
                               <Trash2 size={13} />

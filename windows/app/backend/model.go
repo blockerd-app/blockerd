@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"runtime"
 	"strings"
@@ -50,6 +51,14 @@ type State struct {
 	DNSMethod               string         `json:"dnsMethod"`
 	ProbePorts              string         `json:"probePorts"`
 	ClientID                string         `json:"clientID"`
+	CheckUpdates            bool           `json:"checkUpdates"`
+	LatestVersion           string         `json:"latestVersion"`
+	UpdateAvailable         bool           `json:"updateAvailable"`
+	UpdateDownloadURL       string         `json:"updateDownloadURL"`
+	UpdateReleaseNotesURL   string         `json:"updateReleaseNotesURL"`
+	UpdateCheckedAt         int64          `json:"updateCheckedAt"`
+	UpdateError             string         `json:"updateError"`
+	DismissedUpdateVersion  string         `json:"dismissedUpdateVersion"`
 }
 
 // Store persists Known/SelectedID/DNSMethod/ProbePorts/ClientID across runs.
@@ -62,11 +71,13 @@ type Store interface {
 
 // Persisted is the small slice of Model state that survives a restart.
 type Persisted struct {
-	ClientID   string        `json:"clientID"`
-	Known      []KnownServer `json:"known"`
-	SelectedID string        `json:"selectedID"`
-	DNSMethod  string        `json:"dnsMethod"`
-	ProbePorts string        `json:"probePorts"`
+	ClientID               string        `json:"clientID"`
+	Known                  []KnownServer `json:"known"`
+	SelectedID             string        `json:"selectedID"`
+	DNSMethod              string        `json:"dnsMethod"`
+	ProbePorts             string        `json:"probePorts"`
+	CheckUpdates           *bool         `json:"checkUpdates,omitempty"`
+	DismissedUpdateVersion string        `json:"dismissedUpdateVersion,omitempty"`
 }
 
 // Model is the Go port of AppModel: all client-side state and the polling
@@ -85,11 +96,17 @@ type Model struct {
 
 	setupDismissed bool
 	onChange       func(State)
+
+	updateURL       string
+	updateHTTP      *http.Client
+	lastUpdateCheck time.Time
+	updateChecking  bool
 }
 
 func NewModel(store Store, onChange func(State)) *Model {
 	m := &Model{store: store, helper: NewHelperClient(), onChange: onChange}
 	m.state.OS = runtime.GOOS
+	m.state.CheckUpdates = true
 	p, ok := store.Load()
 	if ok {
 		m.state.ClientID = p.ClientID
@@ -97,6 +114,10 @@ func NewModel(store Store, onChange func(State)) *Model {
 		m.state.SelectedID = p.SelectedID
 		m.state.DNSMethod = p.DNSMethod
 		m.state.ProbePorts = p.ProbePorts
+		if p.CheckUpdates != nil {
+			m.state.CheckUpdates = *p.CheckUpdates
+		}
+		m.state.DismissedUpdateVersion = p.DismissedUpdateVersion
 	}
 	if m.state.ClientID == "" {
 		m.state.ClientID = newClientID()
@@ -138,6 +159,7 @@ func newClientID() string {
 // mDNS discovery browser. Call once at app startup.
 func (m *Model) Start(ctx context.Context) {
 	m.discovery.Start()
+	go m.maybeAutoCheckUpdates(ctx)
 	go func() {
 		m.detectLocal(ctx)
 		for {
@@ -261,6 +283,7 @@ func computeDerived(s *State) {
 	s.AppVersion = appVer
 	running := strings.TrimSpace(s.LocalDaemonVersion)
 	s.DaemonVersionMismatch = appVer != "" && appVer != "0.0.0-dev" && running != "" && running != appVer
+	s.UpdateAvailable = IsNewerVersion(s.LatestVersion, appVer)
 
 	var selected *KnownServer
 	for i := range s.Known {
@@ -311,9 +334,11 @@ func (m *Model) emit() {
 
 func (m *Model) persist() {
 	m.mu.Lock()
+	chk := m.state.CheckUpdates
 	p := Persisted{
 		ClientID: m.state.ClientID, Known: m.state.Known, SelectedID: m.state.SelectedID,
 		DNSMethod: m.state.DNSMethod, ProbePorts: m.state.ProbePorts,
+		CheckUpdates: &chk, DismissedUpdateVersion: m.state.DismissedUpdateVersion,
 	}
 	m.mu.Unlock()
 	m.store.Save(p)
@@ -402,6 +427,9 @@ func (m *Model) refresh(ctx context.Context) {
 	m.mu.Unlock()
 	if tick%6 == 1 {
 		m.probeLocal()
+	}
+	if tick%120 == 0 {
+		go m.maybeAutoCheckUpdates(ctx)
 	}
 	m.refreshHelper(ctx)
 

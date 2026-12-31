@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import type { AppState } from "../lib/useAppState";
 import { BLOCKER_THEMES, useTheme } from "../lib/useTheme";
 import {
+  CheckForUpdates,
   InstallLocalService,
+  OpenInBrowser,
   RestoreSystemDefaults,
   ScanNetwork,
+  SetCheckUpdates,
   SetDNS,
   SetDNSMethod,
   SetNetwork,
@@ -14,15 +17,20 @@ import {
 } from "../../bindings/app/app";
 import { useToast } from "../components/Toast";
 import Modal from "../components/Modal";
+import Switch from "../components/Switch";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowUpCircle,
   CheckCircle2,
+  Download,
+  ExternalLink,
   GitBranch,
   Info,
   Lock,
   Palette,
   Radio,
+  RefreshCw,
   RotateCcw,
   Shield,
   Trash2,
@@ -43,7 +51,19 @@ export default function Settings({ state }: { state: AppState }) {
   const [purgeData, setPurgeData] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const toast = useToast();
+
+  async function handleCheckUpdates() {
+    setCheckingUpdate(true);
+    const err = await CheckForUpdates();
+    setCheckingUpdate(false);
+    if (err) {
+      toast.error(err);
+    } else {
+      toast.success("Checked for updates");
+    }
+  }
 
   const os = (state as AppState & { os?: string }).os ?? "linux";
   const isWindows = os === "windows";
@@ -485,6 +505,71 @@ export default function Settings({ state }: { state: AppState }) {
               Client ID: {state.clientID}
               {state.localDaemonVersion ? ` · Daemon v${state.localDaemonVersion}` : ""}
             </p>
+            <hr className="card-divider" />
+            <div className="switch-row">
+              <span>
+                Check for updates automatically (daily)
+                <span className="switch-row-sub">
+                  Checks downloads.blockerd.app once per day for new releases. No telemetry is sent.
+                </span>
+              </span>
+              <Switch
+                checked={state.checkUpdates !== false}
+                tint="allow"
+                aria-label="Check for updates automatically"
+                onChange={(on) => SetCheckUpdates(on)}
+              />
+            </div>
+            <div className="row row-between row-wrap" style={{ marginTop: 10 }}>
+              <div className="row" style={{ gap: 8 }}>
+                {state.updateAvailable && state.latestVersion ? (
+                  <span className="badge badge-allow">
+                    <ArrowUpCircle size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+                    v{state.latestVersion} available
+                  </span>
+                ) : (
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {state.updateError
+                      ? `Last check failed: ${state.updateError}`
+                      : state.updateCheckedAt
+                        ? `Up to date · Checked ${new Date(state.updateCheckedAt * 1000).toLocaleString()}`
+                        : "Not checked yet"}
+                  </span>
+                )}
+              </div>
+              <div className="row">
+                {state.updateAvailable && state.latestVersion && (
+                  <>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        OpenInBrowser(state.updateDownloadURL || "https://blockerd.app/#download")
+                      }
+                    >
+                      <Download size={13} />
+                      <span>Download</span>
+                    </button>
+                    {state.updateReleaseNotesURL && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => OpenInBrowser(state.updateReleaseNotesURL)}
+                      >
+                        <span>Notes</span>
+                        <ExternalLink size={12} />
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  className="btn btn-secondary btn-sm"
+                  disabled={checkingUpdate}
+                  onClick={handleCheckUpdates}
+                >
+                  <RefreshCw size={13} />
+                  <span>{checkingUpdate ? "Checking…" : "Check Now"}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

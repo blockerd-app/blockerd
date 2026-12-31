@@ -88,7 +88,7 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
         limit: pageSize,
       }),
     placeholderData: keepPreviousData,
-    refetchInterval: 5000,
+    refetchInterval: 10000,
   })
 
   const done = (n: number, what: string) => {
@@ -273,7 +273,7 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
           </div>
           <button
             type="button"
-            className="btn btn-sm btn-ghost"
+            className="btn btn-sm btn-secondary"
             disabled={info.isFetching}
             onClick={() => info.refetch()}
           >
@@ -415,7 +415,7 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                 <tr>
                   <th className="col-fluid">Domain</th>
                   <th className="col-fluid-md">Cached Answers</th>
-                  <th className="col-type">Type</th>
+                  <th className="col-qtype">Type</th>
                   <th className="col-num num">Hits</th>
                   <th className="col-ttl">TTL Remaining</th>
                   {!readOnly && <th className="col-actions-1 text-right">Action</th>}
@@ -452,7 +452,11 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                           {row.answers && row.answers.length > 0 ? (
                             <div className="cache-ans-chips">
                               {row.answers.slice(0, 3).map((a) => (
-                                <code key={a} className="cache-ans-chip">
+                                <code
+                                  key={a}
+                                  className={`cache-ans-chip ${a === 'NXDOMAIN' ? 'is-nx' : ''}`}
+                                  title={a}
+                                >
                                   {a}
                                 </code>
                               ))}
@@ -460,17 +464,16 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                                 <span className="cache-more-txt">+{row.answers.length - 3}</span>
                               )}
                             </div>
+                          ) : isNX ? (
+                            <div className="cache-ans-chips">
+                              <code className="cache-ans-chip is-nx">NXDOMAIN</code>
+                            </div>
                           ) : (
-                            <span className="local-dns-muted">
-                              {isNX ? 'Does not exist' : 'NODATA'}
-                            </span>
+                            <span className="local-dns-muted">NODATA</span>
                           )}
                         </td>
-                        <td className="col-type">
-                          <div className="cache-type-cell">
-                            <span className="qtype-badge">{row.qtype}</span>
-                            {isNX && <span className="cache-nx-pill">NXDOMAIN</span>}
-                          </div>
+                        <td className="col-qtype">
+                          <span className="qtype-badge">{row.qtype}</span>
                         </td>
                         <td className="col-num num">
                           <span className={`cache-hits-pill ${row.hits > 0 ? 'warm' : ''}`}>
@@ -494,7 +497,7 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                           </div>
                         </td>
                         {!readOnly && (
-                          <td className="text-right">
+                          <td className="col-actions-1 text-right">
                             <button
                               type="button"
                               className="qaction-btn purge"
