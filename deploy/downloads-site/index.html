@@ -713,6 +713,7 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing<button class="copy-btn" type="b
       const macDmgLink = document.getElementById("macDmgLink");
       const macShaHint = document.getElementById("macShaHint");
       const checksumBody = document.getElementById("checksumBody");
+      const desktopGrid = document.getElementById("desktopGrid");
       const linuxGrid = document.getElementById("linuxGrid");
 
       let basePath = "/latest";
@@ -733,9 +734,12 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing<button class="copy-btn" type="b
           if (meta.files && meta.files.macos_dmg && meta.files.macos_dmg.sha256) {
             macShaHint.textContent = "SHA-256: " + meta.files.macos_dmg.sha256.slice(0, 16) + "…";
           }
-          linuxGrid.querySelectorAll("a.pkg-item").forEach((a) => {
-            const name = a.querySelector(".pkg-name")?.textContent?.trim();
-            if (name) a.href = basePath + "/" + name;
+          [desktopGrid, linuxGrid].forEach((grid) => {
+            if (!grid) return;
+            grid.querySelectorAll("a.pkg-item").forEach((a) => {
+              const name = a.querySelector(".pkg-name")?.textContent?.trim();
+              if (name) a.href = basePath + "/" + name;
+            });
           });
         })
         .catch(() => {

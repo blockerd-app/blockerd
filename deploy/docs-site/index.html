@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BlockerD Documentation — Server Console &amp; Operations Guide</title>
-  <meta name="description" content="Official BlockerD Portal Documentation: installation, dashboard, query inspection, client auto-discovery, parental controls, multi-rule conditional forwarding, Post-Quantum Encrypted DNS (DoH/DoT), alert webhooks, PostgreSQL scaling, and Pro Threat Intel & SSO." />
+  <meta name="description" content="Official BlockerD Portal Documentation: installation, dashboard, query inspection, client auto-discovery, parental controls, multi-rule conditional forwarding, Post-Quantum Encrypted DNS (DoH/DoT), alert webhooks, PostgreSQL scaling, and Pro Threat Intel, MCP Server & SSO." />
   <meta name="theme-color" content="#14161f" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)" />
   <style>
@@ -722,6 +722,7 @@
       <div class="nav-group">
         <div class="nav-group-title">BlockerD Pro</div>
         <a class="nav-item" href="#pro-features">AI Threat Intel &amp; SSO <span class="pill-mini pro">PRO</span></a>
+        <a class="nav-item" href="#mcp-server">MCP Server (AI Agents) <span class="pill-mini pro">PRO</span></a>
       </div>
 
       <div class="nav-group">
@@ -1064,9 +1065,47 @@ BLOCKERD_DB_URL="postgres://blockerd:secret@10.0.2.148:5442/blockerd?sslmode=dis
         </div>
         <ul>
           <li><strong>Layer 1 — Offline Local AI Threat Intel:</strong> Real-time local scoring (0–100) for <code>dga</code> (algorithmic botnet domains), <code>tunneling</code> (DNS exfiltration), <code>phishing</code> (lookalike/brand spoofing), and <code>beaconing</code> (periodic C2 traffic) — runs 100% offline with zero cloud uploads.</li>
-          <li><strong>Layer 2 — Opt-In AI Domain Explainer:</strong> Click any suspicious domain for a plain-English risk breakdown using local <strong>Ollama</strong> or your own API key (Gemini, OpenAI, Anthropic).</li>
-          <li><strong>Portal SSO &amp; RBAC:</strong> Connect Okta, Microsoft Entra ID, Authentik, Keycloak, or Google Workspace via <strong>OIDC (PKCE)</strong> or <strong>SAML 2.0</strong> with IdP group mapping for <code>Admin</code> and <code>Read-Only</code> roles.</li>
+          <li><strong>Layer 2 — Opt-In AI Domain Explainer &amp; Per-Client Cost Control:</strong> Click any suspicious domain for a plain-English risk breakdown using local <strong>Ollama</strong> or your own API key (Gemini, OpenAI, Anthropic). Restricted to Admins by default, with optional per-client or all-client access and 14-day caching.</li>
+          <li><strong>Portal SSO &amp; RBAC:</strong> Connect Okta, Microsoft Entra ID, Authentik, Keycloak, or Google Workspace via <strong>OIDC (PKCE)</strong> or <strong>SAML 2.0</strong> with IdP group mapping for <code>Admin</code> and <code>Read-Only</code> roles (Server Mode).</li>
+          <li><strong>Built-in MCP Server (<code>/mcp</code>):</strong> Connect Claude Desktop, Claude Code, Cursor, Antigravity, and other MCP agents directly to BlockerD over Streamable HTTP (available in both Standalone and Server Mode).</li>
         </ul>
+      </section>
+
+      <!-- 15b. Pro MCP Server -->
+      <section class="doc-section" id="mcp-server">
+        <div class="section-head">
+          <h2>15b. Built-in MCP Server (AI Agent Integrations)</h2>
+          <span class="section-tag">Pro · Streamable HTTP (/mcp) · Standalone &amp; Server Mode</span>
+        </div>
+        <div class="callout pro">
+          <div><strong>Zero-Dependency Native MCP:</strong> BlockerD Pro ships a built-in Model Context Protocol server (Streamable HTTP spec <code>2025-03-26</code>) right inside <code>blockerd</code> at <code>/mcp</code> — no Node.js or Python bridge required. Disabled and read-only by default.</div>
+        </div>
+        <ul>
+          <li><strong>Scoped Revocable Tokens (<code>blkr_mcp_…</code>):</strong> Mint dedicated <code>readonly</code> or <code>readwrite</code> tokens in <strong>Settings → MCP Server</strong> (stored as SHA-256 hashes with optional expiration and per-token rate limiting). Your master Admin API token never enters AI client configs.</li>
+          <li><strong>15 Curated Tools:</strong>
+            <ul>
+              <li><em>Read-Only &amp; Troubleshooting (10):</em> <code>get_network_summary</code>, <code>search_queries</code>, <code>debug_domain</code>, <code>troubleshoot_client_dns</code> (composite blocked-query + Domain Debugger trace), <code>list_clients_and_groups</code>, <code>list_policies</code>, <code>list_local_dns</code>, <code>get_health_and_upstreams</code>, <code>list_threat_findings</code>, and <code>explain_domain_with_ai</code>.</li>
+              <li><em>Opt-In Write Automation (5):</em> <code>manage_domain_rule</code>, <code>set_blocking_state</code>, <code>set_app_or_category_block</code>, <code>manage_local_dns_record</code>, and <code>purge_dns_cache</code> (requires both <strong>Allow Write Tools</strong> enabled and a <code>readwrite</code> token).</li>
+            </ul>
+          </li>
+          <li><strong>Resources, Prompts &amp; Audit Log:</strong> Exposes <code>blockerd://status</code>, <code>blockerd://clients</code>, and <code>blockerd://local-dns</code> resources, built-in prompts (<code>diagnose-broken-site</code>, <code>daily-security-brief</code>), and a full audit log of every tool call.</li>
+          <li><strong>Hard Security Boundary:</strong> SSO secrets, license keys, full backup restore/import, mass query log deletion, and host firewall/DNS routing are permanently excluded from MCP.</li>
+        </ul>
+        <pre><code># Example ~/.gemini/config/mcp_config.json (Antigravity) or Cursor / Claude Desktop:
+{
+  "mcpServers": {
+    "blockerd": {
+      "url": "http://10.0.2.140:8553/mcp",
+      "headers": {
+        "Authorization": "Bearer blkr_mcp_YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}
+
+# Or connect from Claude Code CLI:
+claude mcp add --transport http blockerd http://10.0.2.140:8553/mcp \
+  --header "Authorization: Bearer blkr_mcp_YOUR_TOKEN_HERE"</code></pre>
       </section>
 
       <!-- 16. CLI Flags -->
