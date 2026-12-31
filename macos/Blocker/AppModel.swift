@@ -1145,46 +1145,20 @@ final class AppModel: ObservableObject {
             try fm.createDirectory(at: mountDir, withIntermediateDirectories: true)
 
             updateStatusMessage = "Downloading BlockerD v\(targetVersion)…"
-            var req = URLRequest(url: dmgURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120)
-            req.setValue("BlockerD-macOS/\(bundledAppVersion)", forHTTPHeaderField: "User-Agent")
-
-            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
-                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                throw NSError(domain: "BlockerUpdater", code: code,
-                              userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(code))."])
-            }
-
-            let expectedLen = http.expectedContentLength
-            fm.createFile(atPath: dmgFile.path, contents: nil, attributes: [.posixPermissions: 0o600])
-            let handle = try FileHandle(forWritingTo: dmgFile)
-            var hasher = SHA256()
-            var received: Int64 = 0
-            var chunk = Data()
-            chunk.reserveCapacity(65_536)
-
-            for try await byte in bytes {
-                chunk.append(byte)
-                if chunk.count >= 65_536 {
-                    try handle.write(contentsOf: chunk)
-                    hasher.update(data: chunk)
-                    received += Int64(chunk.count)
-                    chunk.removeAll(keepingCapacity: true)
-                    if expectedLen > 0 {
-                        updateProgress = min(1.0, Double(received) / Double(expectedLen))
+            try await Self.downloadUpdateFile(
+                from: dmgURL,
+                to: dmgFile,
+                userAgent: "BlockerD-macOS/\(bundledAppVersion)",
+                onProgress: { [weak self] frac in
+                    Task { @MainActor in
+                        self?.updateProgress = frac
                     }
                 }
-            }
-            if !chunk.isEmpty {
-                try handle.write(contentsOf: chunk)
-                hasher.update(data: chunk)
-                received += Int64(chunk.count)
-            }
-            try handle.close()
+            )
 
             updateProgress = nil
             updateStatusMessage = "Verifying SHA-256 checksum…"
-            let actualSHA = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            let actualSHA = try await Self.sha256File(at: dmgFile)
             guard actualSHA == expectedSHA else {
                 throw NSError(domain: "BlockerUpdater", code: 2,
                               userInfo: [NSLocalizedDescriptionKey: "SHA-256 checksum mismatch — update aborted."])
@@ -1280,6 +1254,68 @@ final class AppModel: ObservableObject {
             }
             try? fm.removeItem(at: tmpDir)
             updateError = error.localizedDescription
+        }
+    }
+
+    private static func downloadUpdateFile(
+        from url: URL,
+        to destination: URL,
+        userAgent: String,
+        onProgress: @escaping @Sendable (Double?) -> Void
+    ) async throws {
+        var lastError: Error?
+        var resumeData: Data?
+        for attempt in 1 ... 3 {
+            do {
+                try await UpdateFileDownloader.download(
+                    url: url,
+                    destination: destination,
+                    userAgent: userAgent,
+                    resumeData: resumeData,
+                    onProgress: onProgress
+                )
+                return
+            } catch let err as NSError {
+                lastError = err
+                if let rd = err.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+                    resumeData = rd
+                } else {
+                    resumeData = nil
+                }
+                let transient = err.domain == NSURLErrorDomain && (
+                    err.code == NSURLErrorNetworkConnectionLost ||
+                    err.code == NSURLErrorTimedOut ||
+                    err.code == NSURLErrorCannotConnectToHost ||
+                    err.code == NSURLErrorDNSLookupFailed
+                )
+                if !transient || attempt == 3 {
+                    throw err
+                }
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+            }
+        }
+        throw lastError ?? NSError(domain: "BlockerUpdater", code: -1,
+                                   userInfo: [NSLocalizedDescriptionKey: "Download failed."])
+    }
+
+    private static func sha256File(at url: URL) async throws -> String {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    var hasher = SHA256()
+                    while true {
+                        let data = try handle.read(upToCount: 262_144) ?? Data()
+                        if data.isEmpty { break }
+                        hasher.update(data: data)
+                    }
+                    let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+                    cont.resume(returning: hex)
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
         }
     }
 
@@ -1419,5 +1455,118 @@ final class AppModel: ObservableObject {
         }
         let pre = prePart.isEmpty ? [] : prePart.split(separator: ".").map(String.init)
         return (core, pre)
+    }
+}
+
+/// Streams a release DMG directly to disk off the main thread using native URLSessionDownloadTask
+/// so large downloads run at full wire speed without stalling the main actor or HTTP/2 receive window.
+private final class UpdateFileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let destination: URL
+    private let onProgress: @Sendable (Double?) -> Void
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var moveError: Error?
+    private var lastProgressReport = Date.distantPast
+
+    private init(destination: URL, onProgress: @escaping @Sendable (Double?) -> Void) {
+        self.destination = destination
+        self.onProgress = onProgress
+    }
+
+    static func download(
+        url: URL,
+        destination: URL,
+        userAgent: String,
+        resumeData: Data?,
+        onProgress: @escaping @Sendable (Double?) -> Void
+    ) async throws {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 60
+        cfg.timeoutIntervalForResource = 600
+        cfg.waitsForConnectivity = true
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.httpAdditionalHeaders = ["User-Agent": userAgent]
+
+        let delegate = UpdateFileDownloader(destination: destination, onProgress: onProgress)
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        let session = URLSession(configuration: cfg, delegate: delegate, delegateQueue: queue)
+
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            delegate.setContinuation(cont)
+            let task: URLSessionDownloadTask
+            if let resumeData {
+                task = session.downloadTask(withResumeData: resumeData)
+            } else {
+                var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+                req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+                task = session.downloadTask(with: req)
+            }
+            task.resume()
+            session.finishTasksAndInvalidate()
+        }
+    }
+
+    private func setContinuation(_ cont: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        continuation = cont
+        lock.unlock()
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(with: result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        let now = Date()
+        guard now.timeIntervalSince(lastProgressReport) >= 0.08 || totalBytesWritten == totalBytesExpectedToWrite else {
+            return
+        }
+        lastProgressReport = now
+        if totalBytesExpectedToWrite > 0 {
+            onProgress(min(1.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        } else {
+            onProgress(nil)
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
+            moveError = NSError(
+                domain: "BlockerUpdater",
+                code: http.statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(http.statusCode))."]
+            )
+            return
+        }
+        let fm = FileManager.default
+        do {
+            try? fm.removeItem(at: destination)
+            try fm.moveItem(at: location, to: destination)
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+            onProgress(1.0)
+        } catch {
+            moveError = error
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(error))
+        } else if let moveError {
+            finish(.failure(moveError))
+        } else {
+            finish(.success(()))
+        }
     }
 }
