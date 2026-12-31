@@ -722,7 +722,7 @@
       <div class="nav-group">
         <div class="nav-group-title">Getting Started</div>
         <a class="nav-item active" href="#getting-started">Install &amp; Quick Start</a>
-        <a class="nav-item" href="#macos-app">Native macOS App (pf)</a>
+        <a class="nav-item" href="#desktop-apps">Desktop Apps (Mac, Win, Linux)</a>
         <a class="nav-item" href="#portal-access">Portal Login &amp; API Token</a>
       </div>
 
@@ -764,12 +764,12 @@
         <div class="hero-eyebrow">● 100% Local · Apache 2.0 Core · Sub-Millisecond Go DNS Engine</div>
         <h1>BlockerD Portal &amp; Operations Documentation</h1>
         <p>
-          Everything you need to install, configure, and run BlockerD — from a single Raspberry Pi or Linux server to a native macOS desktop shield, Post-Quantum Encrypted DNS (NIST FIPS 203 ML-KEM), multi-rule split-DNS forwarding, and PostgreSQL HA clusters.
+          Everything you need to install, configure, and run BlockerD — from native desktop apps for macOS, Windows, and Linux to a Raspberry Pi / Linux server, Post-Quantum Encrypted DNS (NIST FIPS 203 ML-KEM), multi-rule split-DNS forwarding, Built-in MCP Server, and PostgreSQL HA clusters.
         </p>
         <div class="quick-grid">
           <a class="quick-card" href="#getting-started">
             <strong>Quick Install</strong>
-            <span>macOS Homebrew, .deb, .rpm, Docker</span>
+            <span>macOS, Windows, Linux Desktop &amp; Pi</span>
           </a>
           <a class="quick-card" href="#local-dns">
             <strong>Conditional Forwarding</strong>
@@ -790,19 +790,52 @@
       <section class="doc-section" id="getting-started">
         <div class="section-head">
           <h2>1. Install &amp; Quick Start</h2>
-          <span class="section-tag">macOS · Linux · Raspberry Pi · Docker</span>
+          <span class="section-tag">macOS · Windows · Linux · Pi · Docker</span>
         </div>
-        <p>BlockerD ships as a native macOS app (Apple Silicon + Intel) and a headless single-binary Linux server (<code>arm64</code> &amp; <code>amd64</code>) with an embedded Web Console on port <code>8553</code>.</p>
+        <p>BlockerD ships as native desktop apps for <strong>macOS</strong> (Apple Silicon + Intel), <strong>Windows 10/11</strong> (<code>x64</code>), and <strong>Linux Desktop</strong> (<code>x64</code>), plus headless single-binary Linux / Raspberry Pi server packages (<code>arm64</code> &amp; <code>amd64</code>) with an embedded Web Console on port <code>8553</code>.</p>
 
-        <h3>macOS (Homebrew — Recommended)</h3>
+        <h3>macOS Desktop (Homebrew — Recommended)</h3>
         <div class="code-wrap">
-          <div class="code-head"><span>macOS Terminal</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="code-head"><span>macOS 14+ (Apple Silicon &amp; Intel)</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>brew install --cask blockerd-app/tap/blockerd
 # Upgrade later:
 brew update &amp;&amp; brew upgrade --cask blockerd</code></pre>
         </div>
+        <p>Or download the direct universal DMG from <a href="https://downloads.blockerd.app/latest/BlockerD-macos-universal.dmg">downloads.blockerd.app</a>. If downloaded via browser during pre-notarization beta, clear Gatekeeper quarantine once with <code>xattr -dr com.apple.quarantine /Applications/BlockerD.app</code>.</p>
 
-        <h3>Linux / Raspberry Pi (.deb — Debian, Ubuntu, Raspberry Pi OS)</h3>
+        <h3>Windows 10 / 11 Desktop (<code>.exe</code> Setup Wizard or Portable <code>.zip</code>)</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>Windows 10 / 11 (x64 PowerShell)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># Download &amp; launch the Windows Setup Wizard (includes local blockerd service):
+curl.exe -fsSLO https://downloads.blockerd.app/latest/BlockerD-Installer-windows-amd64.exe
+.\BlockerD-Installer-windows-amd64.exe
+
+# Or download the portable ZIP bundle:
+curl.exe -fsSLO https://downloads.blockerd.app/latest/BlockerD-windows-amd64.zip</code></pre>
+        </div>
+        <p>Requires Microsoft Edge WebView2 (pre-installed on Windows 10/11). Local service config, database, and logs live in <code>C:\ProgramData\BlockerD\</code> (service logs: <code>C:\ProgramData\BlockerD\blockerd.log</code>). Includes 1-click <strong>Restore &amp; Uninstall</strong> inside Settings.</p>
+
+        <h3>Linux Desktop (<code>.deb</code>, <code>.rpm</code>, or <code>.tar.gz</code> — Ubuntu, Debian, Fedora, Arch / CachyOS)</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>Linux Desktop (x86_64)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># Ubuntu / Debian (automatically installs libgtk-4-1 &amp; libwebkitgtk-6.0-4):
+curl -fsSLO https://downloads.blockerd.app/latest/BlockerD-Installer-linux-amd64.deb
+sudo apt install ./BlockerD-Installer-linux-amd64.deb
+
+# Fedora / RHEL (automatically installs gtk4 &amp; webkitgtk6.0):
+curl -fsSLO https://downloads.blockerd.app/latest/BlockerD-Installer-linux-amd64.rpm
+sudo dnf install ./BlockerD-Installer-linux-amd64.rpm
+
+# Arch / CachyOS / Universal tarball (install.sh auto-installs gtk4, webkitgtk-6.0, nftables &amp; polkit):
+curl -fsSLO https://downloads.blockerd.app/latest/BlockerD-Installer-linux-amd64.tar.gz
+tar -xzf BlockerD-Installer-linux-amd64.tar.gz
+cd blockerd-*-linux-amd64 &amp;&amp; sudo ./install.sh</code></pre>
+        </div>
+        <div class="callout tip">
+          <div><strong>Wayland / Hyprland Note:</strong> The Linux desktop app uses GTK4 + WebKitGTK 6.0 and configures local <code>nftables</code> port-53 redirection via <code>polkit</code>. If the window renders blank on certain NVIDIA or Wayland/Hyprland setups, launch with <code>WEBKIT_DISABLE_DMABUF_RENDERER=1 blockerd-client</code>.</div>
+        </div>
+
+        <h3>Linux / Raspberry Pi Headless Server (<code>.deb</code> — Debian, Ubuntu, Raspberry Pi OS)</h3>
         <div class="code-wrap">
           <div class="code-head"><span>Raspberry Pi (arm64) or x86_64 (amd64)</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code># Raspberry Pi / ARM64:
@@ -817,33 +850,36 @@ sudo dpkg -i BlockerD-Server-linux-amd64.deb
 sudo systemctl status blockerd
 sudo cat /var/lib/blockerd/api-token</code></pre>
         </div>
+        <p>RPM (<code>BlockerD-Server-linux-*.rpm</code>) and universal tarball (<code>BlockerD-Server-linux-*.tar.gz</code>) packages are also published on <a href="https://downloads.blockerd.app/">downloads.blockerd.app</a>.</p>
 
         <h3>Router / Network Setup</h3>
         <p>Set your router's DHCP primary DNS server to your BlockerD host's LAN IP (for example, <code>10.0.2.140</code>). Every device on Wi-Fi and Ethernet automatically benefits with zero client software required.</p>
       </section>
 
-      <!-- 2. macOS App -->
-      <section class="doc-section" id="macos-app">
+      <!-- 2. Native Desktop Apps -->
+      <section class="doc-section" id="desktop-apps">
+        <span id="macos-app"></span>
         <div class="section-head">
-          <h2>2. Why Run the Native macOS App (Even with a Home Server)</h2>
-          <span class="section-tag">Transparent pf Interception</span>
+          <h2>2. Native Desktop Apps (macOS, Windows &amp; Linux)</h2>
+          <span class="section-tag">Standalone &amp; Remote Server Modes</span>
         </div>
+        <p>All three desktop apps (<strong>macOS</strong>, <strong>Windows 10/11</strong>, and <strong>Linux Desktop</strong>) support the same two operating modes and can be used with or without a separate home server:</p>
         <div class="feat-grid">
           <div class="feat-card">
+            <h4>Standalone or Remote Server Mode</h4>
+            <p>Run a local <code>blockerd</code> background service directly on your Mac, PC, or Linux workstation — or pair with a remote LAN BlockerD server (e.g., Raspberry Pi) via Bonjour/mDNS or IP + enrollment token.</p>
+          </div>
+          <div class="feat-card">
             <h4>Catches Hardcoded DNS (8.8.8.8 / 1.1.1.1)</h4>
-            <p>Router DHCP only covers apps that obey OS DNS settings. <code>BlockerD.app</code> uses macOS <code>pf</code> port-53 redirection to intercept hardcoded DNS and route it locally or to your home Raspberry Pi server.</p>
+            <p>Router DHCP only covers apps that obey OS DNS settings. BlockerD uses <code>pf</code> on macOS and <code>nftables</code> on Linux to transparently intercept hardcoded port-53 DNS and route it through your engine or home server.</p>
           </div>
           <div class="feat-card">
             <h4>Corporate Split-VPN Safe</h4>
-            <p>Automatically watches macOS <code>/etc/resolver/*</code> and WireGuard / corporate VPN loopback stubs (e.g. <code>127.0.0.5</code>) so internal company domains never break.</p>
+            <p>Automatically respects macOS <code>/etc/resolver/*</code> and WireGuard / corporate VPN split-tunnel DNS stubs so internal company domains never break while ads and trackers stay blocked.</p>
           </div>
           <div class="feat-card">
-            <h4>Protected Off-Network</h4>
-            <p>Keep the same ad, tracker, and threat blocking on airport, hotel, and coffee-shop Wi-Fi — with captive-portal detection so Wi-Fi login pages always load.</p>
-          </div>
-          <div class="feat-card">
-            <h4>Zero-Friction Menu Bar</h4>
-            <p>Live query counters, 1-click timed pause, and Bonjour auto-discovery to pair with your LAN BlockerD server in seconds.</p>
+            <h4>Protected Off-Network + Update Alerts</h4>
+            <p>Keep the same ad, tracker, and threat blocking on airport, hotel, and coffee-shop Wi-Fi (with captive-portal detection), live blocked feed, 1-click timed pause, and automatic release update notifications.</p>
           </div>
         </div>
       </section>
