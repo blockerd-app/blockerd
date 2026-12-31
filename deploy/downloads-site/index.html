@@ -79,7 +79,19 @@
     }
 
     * { box-sizing: border-box; }
+    html { font-size: 16px; }
     html, body { margin: 0; padding: 0; }
+
+    /* Auto responsive typography for Retina / HiDPI Macs & large displays */
+    @media (min-width: 1280px) and (min-resolution: 1.5dppx) {
+      html { font-size: 17px; }
+    }
+    @media (min-width: 1600px) {
+      html { font-size: 17.5px; }
+    }
+    @media (min-width: 2048px) {
+      html { font-size: 18.5px; }
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
@@ -95,6 +107,14 @@
       max-width: 1040px;
       margin: 0 auto;
       padding: 0 22px 64px;
+    }
+
+    @media (min-width: 1600px) {
+      .wrap { max-width: 1140px; }
+    }
+
+    @media (min-width: 2048px) {
+      .wrap { max-width: 1240px; }
     }
 
     /* Header */
@@ -114,7 +134,7 @@
       gap: 12px;
       color: var(--ink);
       font-weight: 700;
-      font-size: 17px;
+      font-size: 1.0625rem;
       letter-spacing: -0.01em;
     }
     .brand:hover { text-decoration: none; }
@@ -132,7 +152,7 @@
     }
 
     .brand-sub {
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 500;
       color: var(--muted);
       margin-left: 4px;
@@ -155,7 +175,7 @@
       gap: 8px;
       padding: 10px 16px;
       border-radius: var(--radius-sm);
-      font-size: 13.5px;
+      font-size: 0.8438rem;
       font-weight: 600;
       border: 1px solid var(--line);
       background: var(--panel);
@@ -182,7 +202,7 @@
 
     .btn-sm {
       padding: 6px 11px;
-      font-size: 12.5px;
+      font-size: 0.7812rem;
     }
 
     /* Hero */
@@ -204,7 +224,7 @@
       background: var(--allow-bg);
       border: 1px solid var(--allow-border);
       color: var(--allow);
-      font-size: 12.5px;
+      font-size: 0.7812rem;
       font-weight: 600;
       margin-bottom: 12px;
     }
@@ -218,7 +238,7 @@
 
     h1 {
       margin: 0 0 8px;
-      font-size: clamp(26px, 4vw, 36px);
+      font-size: clamp(1.625rem, 4vw, 2.25rem);
       line-height: 1.18;
       letter-spacing: -0.015em;
     }
@@ -227,7 +247,7 @@
       margin: 0;
       color: var(--ink-secondary);
       max-width: 640px;
-      font-size: 15px;
+      font-size: 0.9375rem;
     }
 
     /* Cards & Grid */
@@ -270,12 +290,12 @@
       align-items: center;
       gap: 10px;
       margin: 0;
-      font-size: 16.5px;
+      font-size: 1.0312rem;
       font-weight: 700;
     }
 
     .badge {
-      font-size: 11.5px;
+      font-size: 0.7188rem;
       font-weight: 600;
       padding: 3px 9px;
       border-radius: 999px;
@@ -286,7 +306,7 @@
 
     .card-desc {
       margin: 0;
-      font-size: 13.5px;
+      font-size: 0.8438rem;
       color: var(--ink-secondary);
     }
 
@@ -297,7 +317,7 @@
       border-radius: var(--radius-sm);
       padding: 12px 76px 12px 14px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
+      font-size: 0.7812rem;
       color: var(--ink);
       overflow-x: auto;
       white-space: pre;
@@ -308,7 +328,7 @@
       top: 8px;
       right: 8px;
       padding: 4px 10px;
-      font-size: 11.5px;
+      font-size: 0.7188rem;
       font-weight: 600;
       border-radius: 6px;
       border: 1px solid var(--line);
@@ -327,7 +347,7 @@
     }
 
     .meta-line {
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--muted);
     }
 
@@ -361,17 +381,17 @@
       text-decoration: none;
     }
     .pkg-name {
-      font-size: 13.5px;
+      font-size: 0.8438rem;
       font-weight: 600;
       color: var(--ink);
       word-break: break-word;
     }
     .pkg-tag {
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--muted);
     }
     .pkg-dl {
-      font-size: 12.5px;
+      font-size: 0.7812rem;
       font-weight: 600;
       color: var(--allow);
       margin-top: auto;
@@ -390,7 +410,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
 
     th, td {
@@ -401,7 +421,7 @@
     tr:last-child td { border-bottom: none; }
 
     th {
-      font-size: 11.5px;
+      font-size: 0.7188rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--muted);
@@ -410,7 +430,7 @@
 
     .mono {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
+      font-size: 0.75rem;
       word-break: break-all;
       color: var(--ink-secondary);
     }
@@ -439,8 +459,8 @@
       background: var(--panel-hover);
       text-decoration: none;
     }
-    .feed-tile strong { font-size: 13px; }
-    .feed-tile span { font-size: 12px; color: var(--muted); }
+    .feed-tile strong { font-size: 0.8125rem; }
+    .feed-tile span { font-size: 0.75rem; color: var(--muted); }
 
     footer {
       margin-top: 40px;
@@ -451,7 +471,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      font-size: 12.5px;
+      font-size: 0.7812rem;
       color: var(--muted);
     }
   </style>
