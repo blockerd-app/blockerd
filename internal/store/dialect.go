@@ -24,6 +24,13 @@ type Config struct {
 	DBURL    string
 	MaxConns int
 	NodeID   string
+
+	// Optional SQLite memory tuning (0 values keep built-in defaults).
+	SQLiteWriterCacheMB int  // per-writer SQLite page cache in MiB (default 32)
+	SQLiteReaderCacheMB int  // per-reader SQLite page cache in MiB (default 32)
+	SQLiteMmapMB        int  // SQLite mmap_size in MiB when SQLiteDisableMmap is false (default 128)
+	SQLiteDisableMmap   bool // if true, sets PRAGMA mmap_size=0 (lowest RSS)
+	SQLiteMaxReaders    int  // concurrent read-only SQLite connections (default max(NumCPU, 4))
 }
 
 // RedactDSN masks credentials in a database URL before logging or displaying it.

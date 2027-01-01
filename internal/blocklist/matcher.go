@@ -33,7 +33,6 @@ type Rules struct {
 const (
 	decisionCacheMax    = 200_000
 	decisionCacheShards = 64
-	decisionPerShardMax = (decisionCacheMax + decisionCacheShards - 1) / decisionCacheShards
 )
 
 type decisionShard struct {
@@ -44,11 +43,19 @@ type decisionShard struct {
 // decisionCache remembers verdicts across 64 lock-striped shards. It lives inside a
 // snapshot, so installing new rules discards it: stale verdicts are impossible.
 type decisionCache struct {
-	shards [decisionCacheShards]decisionShard
+	shards      [decisionCacheShards]decisionShard
+	perShardMax int
 }
 
-func newDecisionCache() *decisionCache {
-	c := &decisionCache{}
+func newDecisionCache(maxEntries int) *decisionCache {
+	if maxEntries <= 0 {
+		maxEntries = decisionCacheMax
+	}
+	per := (maxEntries + decisionCacheShards - 1) / decisionCacheShards
+	if per < 16 {
+		per = 16
+	}
+	c := &decisionCache{perShardMax: per}
 	for i := range c.shards {
 		c.shards[i].m = make(map[string]bool)
 	}
@@ -75,7 +82,7 @@ func (c *decisionCache) get(k string) (blocked, ok bool) {
 func (c *decisionCache) put(k string, v bool) {
 	s := c.shard(k)
 	s.mu.Lock()
-	if len(s.m) >= decisionPerShardMax {
+	if len(s.m) >= c.perShardMax {
 		for old := range s.m { // random eviction within shard
 			delete(s.m, old)
 			break
@@ -119,9 +126,10 @@ type Matcher struct {
 	gen   uint64
 	until time.Time
 
-	pmu     sync.RWMutex // per-client pauses
-	pauses  map[string]pause
-	npaused atomic.Int32
+	pmu              sync.RWMutex // per-client pauses
+	pauses           map[string]pause
+	npaused          atomic.Int32
+	decisionCacheCap atomic.Int64
 }
 
 func NewMatcher(g GravityLookup) *Matcher {
@@ -131,9 +139,24 @@ func NewMatcher(g GravityLookup) *Matcher {
 	return m
 }
 
+// SetDecisionCacheMax overrides the max entries held in the matcher's verdict cache
+// (0 restores the default 200,000). Takes effect immediately on a fresh cache.
+func (m *Matcher) SetDecisionCacheMax(maxEntries int) {
+	if maxEntries < 0 {
+		maxEntries = 0
+	}
+	m.decisionCacheCap.Store(int64(maxEntries))
+	for {
+		old := m.snap.Load()
+		if m.snap.CompareAndSwap(old, &snapshot{Rules: old.Rules, cache: newDecisionCache(maxEntries)}) {
+			return
+		}
+	}
+}
+
 // Swap installs new rules and, with them, a fresh empty decision cache.
 func (m *Matcher) Swap(r Rules) {
-	m.snap.Store(&snapshot{Rules: r, cache: newDecisionCache()})
+	m.snap.Store(&snapshot{Rules: r, cache: newDecisionCache(int(m.decisionCacheCap.Load()))})
 }
 
 // SetOnBlock registers a callback invoked whenever a domain is added to the block list.
@@ -621,7 +644,7 @@ func (m *Matcher) SafeSearchTarget(name, ip string) string {
 func (m *Matcher) FlushDecisions() {
 	for {
 		old := m.snap.Load()
-		if m.snap.CompareAndSwap(old, &snapshot{Rules: old.Rules, cache: newDecisionCache()}) {
+		if m.snap.CompareAndSwap(old, &snapshot{Rules: old.Rules, cache: newDecisionCache(int(m.decisionCacheCap.Load()))}) {
 			return
 		}
 	}

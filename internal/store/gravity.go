@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -33,16 +34,47 @@ CREATE TABLE IF NOT EXISTS loaded(
   list_id INTEGER PRIMARY KEY, count INTEGER NOT NULL, updated INTEGER NOT NULL);
 `
 
+// GravityConfig tunes SQLite page cache and connection pooling for gravity.db.
+// Zero values use built-in defaults (16 MiB cache, 4 max open / 2 max idle conns).
+type GravityConfig struct {
+	CacheMB      int
+	MaxOpenConns int
+	MaxIdleConns int
+}
+
 func OpenGravity(dir string) (*Gravity, error) {
+	return OpenGravityWithConfig(dir, GravityConfig{})
+}
+
+func OpenGravityWithConfig(dir string, cfg GravityConfig) (*Gravity, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + filepath.Join(dir, "gravity.db") +
-		"?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(30000)&_pragma=cache_size(-16000)&_pragma=temp_store(MEMORY)"
+	cacheMB := cfg.CacheMB
+	if cacheMB <= 0 {
+		cacheMB = 16
+	}
+	maxOpen := cfg.MaxOpenConns
+	if maxOpen <= 0 {
+		maxOpen = 4
+	}
+	maxIdle := cfg.MaxIdleConns
+	if maxIdle <= 0 {
+		maxIdle = 2
+	}
+	if maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	dsn := fmt.Sprintf(
+		"file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(30000)&_pragma=cache_size(%d)&_pragma=temp_store(MEMORY)",
+		filepath.Join(dir, "gravity.db"), -cacheMB*1024,
+	)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxIdle)
 	if _, err := db.Exec(gravitySchema); err != nil {
 		_ = db.Close()
 		return nil, err

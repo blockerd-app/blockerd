@@ -79,7 +79,25 @@ func openSQLite(cfg Config) (*Store, error) {
 		return nil, err
 	}
 	base := "file:" + filepath.Join(cfg.DataDir, "blocker.db")
-	writeDSN := base + "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(10000)&_pragma=cache_size(-32000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(134217728)"
+	writerCacheMB := cfg.SQLiteWriterCacheMB
+	if writerCacheMB <= 0 {
+		writerCacheMB = 32
+	}
+	readerCacheMB := cfg.SQLiteReaderCacheMB
+	if readerCacheMB <= 0 {
+		readerCacheMB = 32
+	}
+	mmapBytes := int64(128) * 1024 * 1024
+	if cfg.SQLiteDisableMmap {
+		mmapBytes = 0
+	} else if cfg.SQLiteMmapMB > 0 {
+		mmapBytes = int64(cfg.SQLiteMmapMB) * 1024 * 1024
+	}
+
+	writeDSN := fmt.Sprintf(
+		"%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(10000)&_pragma=cache_size(%d)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(%d)",
+		base, -writerCacheMB*1024, mmapBytes,
+	)
 	db, err := sql.Open("sqlite", writeDSN)
 	if err != nil {
 		return nil, err
@@ -100,15 +118,21 @@ func openSQLite(cfg Config) (*Store, error) {
 		_, _ = db.Exec(`INSERT INTO lists(url) VALUES(?) ON CONFLICT DO NOTHING`, DefaultList)
 	}
 
-	readDSN := base + "?_pragma=journal_mode(WAL)&_pragma=query_only(ON)&_pragma=busy_timeout(10000)&_pragma=cache_size(-32000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(134217728)"
+	readDSN := fmt.Sprintf(
+		"%s?_pragma=journal_mode(WAL)&_pragma=query_only(ON)&_pragma=busy_timeout(10000)&_pragma=cache_size(%d)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(%d)",
+		base, -readerCacheMB*1024, mmapBytes,
+	)
 	rdb, err := sql.Open("sqlite", readDSN)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	readers := runtime.NumCPU()
-	if readers < 4 {
-		readers = 4
+	readers := cfg.SQLiteMaxReaders
+	if readers <= 0 {
+		readers = runtime.NumCPU()
+		if readers < 4 {
+			readers = 4
+		}
 	}
 	rdb.SetMaxOpenConns(readers)
 	rdb.SetMaxIdleConns(readers)

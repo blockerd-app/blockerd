@@ -107,6 +107,12 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		dbMaxConns     = flag.Int("db-max-conns", envIntOr("BLOCKERD_DB_MAX_CONNS", 25), "max open database connections when using PostgreSQL")
 		migrateFrom    = flag.String("migrate-from", "", "one-shot migration: copy an existing SQLite data directory into -db-url PostgreSQL and exit")
 		migrateQueries = flag.Bool("migrate-queries", false, "with -migrate-from: also migrate historical query log rows into PostgreSQL")
+
+		memoryProfile = flag.String("memory-profile", env("BLOCKERD_MEMORY_PROFILE", "default"), "memory preset: default | low (512MB-1GB SBCs/Pi Zero) | high")
+		memoryLimitMB = flag.Int("memory-limit-mb", envInt("BLOCKERD_MEMORY_LIMIT_MB"), "optional Go runtime soft memory limit in MiB (0 = profile default)")
+		dnsCacheSize  = flag.Int("dns-cache-size", envInt("BLOCKERD_DNS_CACHE_SIZE"), "max in-memory DNS response cache entries (0 = profile default)")
+		sqliteCacheMB = flag.Int("sqlite-cache-mb", envInt("BLOCKERD_SQLITE_CACHE_MB"), "SQLite page cache size in MiB per connection (0 = profile default)")
+		sqliteMmapMB  = flag.Int("sqlite-mmap-mb", envIntNonNegOr("BLOCKERD_SQLITE_MMAP_MB", -1), "SQLite mmap_size in MiB (-1 = profile default, 0 = disable mmap)")
 	)
 	if p := ext.Active(); p != nil {
 		p.RegisterFlags()
@@ -137,6 +143,18 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	if *enroll != "auto" && *enroll != "approve" && *enroll != "off" {
 		log.Fatal("-enroll must be auto, approve or off")
 	}
+	memTuning, err := resolveMemoryProfile(*memoryProfile, memoryOverrides{
+		MemoryLimitMB: *memoryLimitMB,
+		DNSCacheSize:  *dnsCacheSize,
+		SQLiteCacheMB: *sqliteCacheMB,
+		SQLiteMmapMB:  *sqliteMmapMB,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	applyRuntimeMemoryTuning(memTuning)
+	hasMemOverride := *memoryLimitMB > 0 || *dnsCacheSize > 0 || *sqliteCacheMB > 0 || *sqliteMmapMB >= 0
+	logMemoryTuning(memTuning, hasMemOverride)
 	if *doh && *dohAutocertDomain == "" && (*dohCert == "" || *dohKey == "") {
 		log.Fatal("-doh requires either -doh-cert/-doh-key or -doh-autocert-domain")
 	}
@@ -156,10 +174,15 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	}
 
 	st, err := store.OpenWithConfig(store.Config{
-		DataDir:  *dataDir,
-		DBURL:    *dbURL,
-		MaxConns: *dbMaxConns,
-		NodeID:   *name,
+		DataDir:             *dataDir,
+		DBURL:               *dbURL,
+		MaxConns:            *dbMaxConns,
+		NodeID:              *name,
+		SQLiteWriterCacheMB: memTuning.SQLiteWriterCacheMB,
+		SQLiteReaderCacheMB: memTuning.SQLiteReaderCacheMB,
+		SQLiteMmapMB:        memTuning.SQLiteMmapMB,
+		SQLiteDisableMmap:   memTuning.SQLiteDisableMmap,
+		SQLiteMaxReaders:    memTuning.SQLiteMaxReaders,
 	})
 	if err != nil {
 		log.Fatalf("store: %v", err)
@@ -183,7 +206,11 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		return
 	}
 
-	gravity, err := store.OpenGravity(*dataDir)
+	gravity, err := store.OpenGravityWithConfig(*dataDir, store.GravityConfig{
+		CacheMB:      memTuning.GravityCacheMB,
+		MaxOpenConns: memTuning.GravityMaxOpenConns,
+		MaxIdleConns: memTuning.GravityMaxIdleConns,
+	})
 	if err != nil {
 		log.Fatalf("gravity: %v", err)
 	}
@@ -196,6 +223,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 	}
 
 	matcher := blocklist.NewMatcher(gravity)
+	matcher.SetDecisionCacheMax(memTuning.DecisionCacheSize)
 	matcher.SetOnBlock(func(d string) {
 		go func() {
 			if _, err := st.UpsertRule(d, "deny", true, nil); err != nil {
@@ -331,12 +359,12 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		logDropped atomic.Uint64
 	)
 	if *logQueries {
-		qch = make(chan model.Query, 32768)
+		qch = make(chan model.Query, memTuning.QueryLogBufSize)
 		go st.RunLogger(ctx, qch)
 	} else {
 		log.Printf("query log persistence disabled (-log-queries=false)")
 	}
-	cache := dns.NewCache(50_000)
+	cache := dns.NewCache(memTuning.DNSCacheSize)
 	cache.StaleFor = *stale
 	mgr.OnRefresh = func() { cache.Flush() }
 	workerPool := dns.NewWorkerPool(*dnsWorkers, *dnsQueue)
@@ -866,6 +894,17 @@ func envInt(k string) int {
 
 func envIntOr(k string, def int) int {
 	if n, err := strconv.Atoi(lookupEnv(k)); err == nil && n > 0 {
+		return n
+	}
+	return def
+}
+
+func envIntNonNegOr(k string, def int) int {
+	s := strings.TrimSpace(lookupEnv(k))
+	if s == "" {
+		return def
+	}
+	if n, err := strconv.Atoi(s); err == nil && n >= 0 {
 		return n
 	}
 	return def
