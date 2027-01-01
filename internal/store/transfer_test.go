@@ -51,7 +51,8 @@ func TestExportImportMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ex.Lists) != 2 || len(ex.Rules) != 2 || len(ex.Clients) != 1 || ex.Clients[0].Name != "macbook" {
+	wantSeeded := 1 + len(StarterLists)
+	if len(ex.Lists) != wantSeeded+1 || len(ex.Rules) != 2 || len(ex.Clients) != 1 || ex.Clients[0].Name != "macbook" {
 		t.Fatalf("export: %+v", ex)
 	}
 	if only, _ := a.Export(false, true); len(only.Lists) != 0 || len(only.Rules) != 2 {
@@ -63,7 +64,7 @@ func TestExportImportMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Lists.Added != 1 || res.Lists.Existing != 1 || res.Rules.Added != 2 || res.Clients.Created != 1 {
+	if res.Lists.Added != 1 || res.Lists.Existing != wantSeeded || res.Rules.Added != 2 || res.Clients.Created != 1 {
 		t.Errorf("first import: %+v", res)
 	}
 	scoped := ruleByDomain(t, b, "ok.example.com")

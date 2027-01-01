@@ -5,6 +5,7 @@ import { useToast } from "../components/Toast";
 import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
 import ForwardingRules from "../components/ForwardingRules";
+import { GhostTableRows } from "../components/Ghost";
 import { Globe, Plus, Search, Trash2, Save, Info, X } from "lucide-react";
 
 type RecordType = "A" | "AAAA" | "CNAME";
@@ -394,12 +395,18 @@ export default function LocalDNS({ readOnly = false }: { readOnly?: boolean }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {recordsQ.isLoading ? (
-                      <tr>
-                        <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
-                          Loading local DNS records…
-                        </td>
-                      </tr>
+                    {recordsQ.isPending && !recordsQ.data ? (
+                      <GhostTableRows
+                        rows={5}
+                        columns={[
+                          { width: "74%", className: "col-fluid" },
+                          { width: "62%", className: "col-fluid-md" },
+                          { width: "54%", className: "col-fluid-sm" },
+                          { width: 48, className: "col-qtype" },
+                          { width: 52, className: "col-num" },
+                          ...(!readOnly ? [{ width: 28, align: "right" as const, className: "col-actions-1" }] : []),
+                        ]}
+                      />
                     ) : filtered.length === 0 ? (
                       <tr>
                         <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">

@@ -5,6 +5,7 @@ import { api, Client, Rule } from "../api";
 import { useToast } from "../components/Toast";
 import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
+import { GhostTableBlock } from "../components/Ghost";
 import {
   SlidersHorizontal,
   Trash2,
@@ -437,7 +438,17 @@ export default function Rules({ standalone = false, readOnly = false }: { standa
       {add.error && <p className="error">{(add.error as Error).message}</p>}
       {patch.error && <p className="error">{(patch.error as Error).message}</p>}
 
-      {!rules.data?.length ? (
+      {rules.isPending && !rules.data ? (
+        <GhostTableBlock
+          rows={6}
+          columns={[
+            { width: "76%", className: "col-fluid" },
+            { width: 72, className: "col-badge" },
+            { width: 96, className: "col-scope" },
+            { width: 64, align: "right", className: "col-actions-2" },
+          ]}
+        />
+      ) : !rules.data?.length ? (
         <p className="empty">No custom rules yet.</p>
       ) : (
         <div style={{ marginTop: 18 }}>

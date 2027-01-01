@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { AlertEventType, AlertProvider, AlertWebhook, api } from '../api'
 import Modal from '../components/Modal'
+import { GhostCardList } from '../components/Ghost'
 import { useToast } from '../components/Toast'
 import { useConfirm } from '../components/ConfirmDialog'
 
@@ -253,7 +254,9 @@ export default function Alerts({ readOnly = false }: { readOnly?: boolean }) {
 
       <div key={tab} className="view-fade">
         {tab === 'webhooks' ? (
-          webhooks.length === 0 ? (
+          alertsQ.isPending && !alertsQ.data ? (
+            <GhostCardList count={2} />
+          ) : webhooks.length === 0 ? (
             <div className="alert-empty-box">
               <Bell size={24} style={{ opacity: 0.45 }} />
               <strong>No alert webhooks configured yet</strong>

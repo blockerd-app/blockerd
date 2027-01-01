@@ -8,6 +8,7 @@ import Select from "../components/Select";
 import Pagination, { useClientPagination } from "../components/Pagination";
 import ClientGroupsPanel from "../components/ClientGroupsPanel";
 import DeviceIcon, { deviceTypeLabel } from "../components/DeviceIcon";
+import { GhostTableBlock } from "../components/Ghost";
 import { copyToClipboard } from "../utils/clipboard";
 import {
   Laptop,
@@ -1539,7 +1540,18 @@ export default function Clients({ readOnly = false }: { readOnly?: boolean }) {
 
               {patch.error && <p className="error">{(patch.error as Error).message}</p>}
 
-              {!allClients.length ? (
+              {clients.isPending && !clients.data ? (
+                <GhostTableBlock
+                  rows={6}
+                  tableClassName="modern-table fixed-table clients-table"
+                  columns={[
+                    { width: "72%", className: "col-fluid" },
+                    { width: 110, className: "col-scope" },
+                    { width: 68, className: "col-time" },
+                    { width: 110, align: "right", className: "col-actions-4" },
+                  ]}
+                />
+              ) : !allClients.length ? (
                 <p className="empty">
                   No clients yet. Devices appear automatically when they query DNS, or click{" "}
                   <strong>Add Client</strong> to pre-configure an offline device.

@@ -48,7 +48,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		requireAuth := s.Token != "" || ssoActive
 		id := identity{admin: !requireAuth, authMethod: "none"}
 		p := r.URL.Path
-		if requireAuth && strings.HasPrefix(p, "/api/") && !isPublicAPIPath(p) {
+		if requireAuth && ((strings.HasPrefix(p, "/api/") && !isPublicAPIPath(p)) || (s.Pprof && strings.HasPrefix(p, "/debug/pprof/"))) {
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if got == "" {
 				got = r.URL.Query().Get("token") // EventSource cannot set headers

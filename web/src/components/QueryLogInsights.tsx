@@ -94,12 +94,15 @@ function DonutTooltip({
   )
 }
 
+const GHOST_LEGEND_WIDTHS = ['72%', '56%', '64%', '46%']
+
 function DonutCard({
   title,
   data,
   centerValue,
   centerLabel,
   emptyText,
+  loading,
   onSelect,
   activeRawName,
 }: {
@@ -108,15 +111,35 @@ function DonutCard({
   centerValue: string
   centerLabel: string
   emptyText: string
+  loading?: boolean
   onSelect?: (item: DonutDatum) => void
   activeRawName?: string
 }) {
   const hasData = data.length > 0
 
   return (
-    <div className="qlog-donut-card">
+    <div className={`qlog-donut-card ${loading ? 'is-loading' : ''}`} aria-busy={loading || undefined}>
       <div className="qlog-donut-title">{title}</div>
-      {!hasData ? (
+      {loading ? (
+        <div className="qlog-donut-body qlog-donut-skeleton" aria-hidden="true">
+          <div className="qlog-donut-ring qlog-skeleton-ring-wrap">
+            <div className="qlog-skeleton-ring" />
+            <div className="qlog-donut-center">
+              <span className="qlog-skeleton-bar qlog-skeleton-val" />
+              <span className="qlog-skeleton-bar qlog-skeleton-lbl" />
+            </div>
+          </div>
+          <ul className="qlog-donut-legend">
+            {GHOST_LEGEND_WIDTHS.map((w, i) => (
+              <li key={i} className="qlog-legend-row">
+                <span className="qlog-legend-dot qlog-skeleton-dot" />
+                <span className="qlog-skeleton-bar qlog-skeleton-name" style={{ width: w }} />
+                <span className="qlog-skeleton-bar qlog-skeleton-pct" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : !hasData ? (
         <div className="qlog-donut-empty">{emptyText}</div>
       ) : (
         <div className="qlog-donut-body">
@@ -262,6 +285,7 @@ export default function QueryLogInsights({
   })
 
   const bd = q.data
+  const isInitialLoading = q.isPending && !bd
   const total = bd?.total ?? 0
   const outcomes = toDonutData(bd?.outcomes ?? [], { colorMap: OUTCOME_COLORS })
   const qtypes = toDonutData(bd?.qtypes ?? [])
@@ -353,6 +377,7 @@ export default function QueryLogInsights({
               centerValue={outcomeCenterVal}
               centerLabel={outcomeCenterLbl}
               emptyText="No queries in this window"
+              loading={isInitialLoading}
               onSelect={handleOutcomeSelect}
               activeRawName={status === '1' ? 'Blocked' : undefined}
             />
@@ -362,6 +387,7 @@ export default function QueryLogInsights({
               centerValue={qtypeCenterVal}
               centerLabel={qtypeCenterLbl}
               emptyText="No record types logged"
+              loading={isInitialLoading}
             />
             <DonutCard
               title="Upstreams & Local"
@@ -369,6 +395,7 @@ export default function QueryLogInsights({
               centerValue={upstreamCenterVal}
               centerLabel={upstreamCenterLbl}
               emptyText={status === '1' ? 'Blocked queries use no upstream' : 'All traffic served from cache'}
+              loading={isInitialLoading}
             />
           </div>
         </div>

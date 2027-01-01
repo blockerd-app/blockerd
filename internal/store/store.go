@@ -25,6 +25,30 @@ const (
 	legacyDefaultList = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
 )
 
+// StarterLists are popular community blocklist feeds pre-seeded once in the
+// Blocklist Subscriptions table with enabled=0 so users can enable them with
+// one click or permanently delete them.
+var StarterLists = []string{
+	"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt",
+	"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt",
+	"https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt",
+	"https://big.oisd.nl/domainswild2",
+	"https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+	"https://blocklistproject.github.io/Lists/ads.txt",
+}
+
+func seedStarterLists(db *sqlDB) {
+	var seeded string
+	_ = db.QueryRow(`SELECT v FROM settings WHERE k=?`, "starter_lists_seeded").Scan(&seeded)
+	if seeded == "1" {
+		return
+	}
+	for _, u := range StarterLists {
+		_, _ = db.Exec(`INSERT INTO lists(url, enabled) VALUES(?, 0) ON CONFLICT(url) DO NOTHING`, u)
+	}
+	_, _ = db.Exec(`INSERT INTO settings(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, "starter_lists_seeded", "1")
+}
+
 const schema = `
 CREATE TABLE IF NOT EXISTS queries(
   id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, domain TEXT NOT NULL, qtype TEXT,
@@ -117,6 +141,8 @@ func openSQLite(cfg Config) (*Store, error) {
 	if n == 0 {
 		_, _ = db.Exec(`INSERT INTO lists(url) VALUES(?) ON CONFLICT DO NOTHING`, DefaultList)
 	}
+	wdb := wrapDB(db, DialectSQLite)
+	seedStarterLists(wdb)
 
 	readDSN := fmt.Sprintf(
 		"%s?_pragma=journal_mode(WAL)&_pragma=query_only(ON)&_pragma=busy_timeout(10000)&_pragma=cache_size(%d)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(%d)",
@@ -138,7 +164,7 @@ func openSQLite(cfg Config) (*Store, error) {
 	rdb.SetMaxIdleConns(readers)
 
 	return &Store{
-		db:       wrapDB(db, DialectSQLite),
+		db:       wdb,
 		rdb:      wrapDB(rdb, DialectSQLite),
 		dialect:  DialectSQLite,
 		nodeID:   strings.TrimSpace(cfg.NodeID),
@@ -185,6 +211,7 @@ func openPostgres(cfg Config, dsn string) (*Store, error) {
 	if n == 0 {
 		_, _ = wdb.Exec(`INSERT INTO lists(url) VALUES(?) ON CONFLICT DO NOTHING`, DefaultList)
 	}
+	seedStarterLists(wdb)
 
 	return &Store{
 		db:       wdb,

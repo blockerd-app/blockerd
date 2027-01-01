@@ -698,7 +698,7 @@
         </svg>
         <span>BlockerD</span>
         <span class="brand-badge">Docs</span>
-        <span class="brand-ver hide-sm">v0.1.0-beta.15</span>
+        <span class="brand-ver hide-sm">v0.1.0-beta.16</span>
       </a>
     </div>
 
@@ -1194,6 +1194,7 @@ claude mcp add --transport http blockerd http://10.0.2.140:8553/mcp \
               <tr><td><code>-allowed-hosts</code></td><td><code>BLOCKERD_ALLOWED_HOSTS</code></td><td><em>(auto LAN)</em></td><td>Extra HTTP Host headers permitted (for reverse proxies)</td></tr>
               <tr><td><code>-sync-from</code></td><td><code>BLOCKERD_SYNC_FROM</code></td><td><em>(off)</em></td><td>Primary BlockerD URL for HA replica synchronization</td></tr>
               <tr><td><code>-metrics-public</code></td><td><code>BLOCKERD_METRICS_PUBLIC</code></td><td><code>false</code></td><td>Allow unauthenticated Prometheus scraping of <code>/metrics</code></td></tr>
+              <tr><td><code>-pprof</code></td><td><code>BLOCKERD_PPROF</code></td><td><code>false</code></td><td>Enable opt-in Go <code>/debug/pprof/</code> heap/CPU profiling (admin-authenticated)</td></tr>
               <tr><td><code>-memory-profile</code></td><td><code>BLOCKERD_MEMORY_PROFILE</code></td><td><code>default</code></td><td>Memory preset: <code>low</code> (512 MB–1 GB SBCs / Pi Zero), <code>default</code>, or <code>high</code></td></tr>
               <tr><td><code>-memory-limit-mb</code></td><td><code>BLOCKERD_MEMORY_LIMIT_MB</code></td><td><em>(profile)</em></td><td>Optional Go runtime soft memory limit in MiB (<code>64</code> in <code>low</code> profile)</td></tr>
               <tr><td><code>-dns-cache-size</code></td><td><code>BLOCKERD_DNS_CACHE_SIZE</code></td><td><code>50000</code></td><td>Max in-memory DNS response cache entries (<code>10000</code> in <code>low</code> profile)</td></tr>

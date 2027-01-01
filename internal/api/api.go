@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"net/url"
 	"path"
 	"strconv"
@@ -46,6 +47,7 @@ type Server struct {
 	Token         string   // if set, /api/* (except /api/discovery) needs it
 	SyncToken     string   // optional dedicated read-only token for GET /api/sync/bundle and /metrics
 	MetricsPublic bool     // allow unauthenticated GET /metrics scraping on internal networks
+	Pprof         bool     // opt-in Go runtime pprof handlers under /debug/pprof/ (admin-authenticated)
 	AllowedHosts  []string // additional allowed HTTP Host header patterns (e.g. "dns.corp.internal", "*.corp.internal", "*")
 	Ready         func() bool
 	LogDropped    func() uint64
@@ -158,6 +160,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/update", s.viewer(s.getUpdateStatus))
 	mux.HandleFunc("PUT /api/update", s.admin(s.setUpdateConfig))
 	mux.HandleFunc("POST /api/update/check", s.admin(s.checkUpdateNow))
+	if s.Pprof {
+		mux.HandleFunc("GET /debug/pprof/", s.admin(pprof.Index))
+		mux.HandleFunc("GET /debug/pprof/cmdline", s.admin(pprof.Cmdline))
+		mux.HandleFunc("GET /debug/pprof/profile", s.admin(pprof.Profile))
+		mux.HandleFunc("GET /debug/pprof/symbol", s.admin(pprof.Symbol))
+		mux.HandleFunc("POST /debug/pprof/symbol", s.admin(pprof.Symbol))
+		mux.HandleFunc("GET /debug/pprof/trace", s.admin(pprof.Trace))
+		mux.HandleFunc("GET /debug/pprof/{profile}", s.admin(pprof.Index))
+	}
 	if s.Ext != nil && s.Ext.MountRoutes != nil {
 		s.Ext.MountRoutes(mux, coreAPIAdapter{s})
 	}

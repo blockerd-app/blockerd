@@ -10,6 +10,7 @@ import DatePicker from '../components/DatePicker'
 import Pagination, { usePageSize } from '../components/Pagination'
 import DomainDebuggerModal from '../components/DomainDebuggerModal'
 import QueryLogInsights from '../components/QueryLogInsights'
+import { GhostTableRows } from '../components/Ghost'
 import { copyToClipboard } from '../utils/clipboard'
 import {
   Search,
@@ -492,7 +493,10 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
               <span>Streaming Live</span>
             </span>
           ) : (
-            <span className="static-indicator">Snapshot View</span>
+            <span className="static-indicator">
+              <span className="static-dot" />
+              <span>Snapshot View</span>
+            </span>
           )}
         </div>
       </div>
@@ -606,6 +610,19 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
             </tr>
           </thead>
           <tbody>
+            {data.isPending && !rows.length && (
+              <GhostTableRows
+                rows={8}
+                columns={[
+                  { width: '76%', className: 'col-fluid' },
+                  ...(!isClient ? [{ width: 92, className: 'col-client' }] : []),
+                  { width: 42, className: 'col-qtype' },
+                  { width: 76, className: 'col-status' },
+                  { width: 64, className: 'col-time' },
+                  { width: 72, align: 'right', className: 'col-actions-3' },
+                ]}
+              />
+            )}
             {rows.map((r, i) => {
               const rowKey = `${r.time}-${r.domain}-${i}`
               const isCopied = copiedKey === rowKey
@@ -744,7 +761,7 @@ export default function QueryLog({ initialSearch, initialClient, license, proAva
         </table>
       </div>
 
-      {!rows.length && (
+      {!rows.length && !(data.isPending && !data.data) && (
         <div className="empty-state">
           <p className="empty">{data.isFetching ? 'Loading queries…' : 'No queries match your search filter.'}</p>
         </div>

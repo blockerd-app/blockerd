@@ -3,7 +3,52 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useToast } from '../components/Toast'
 import Pagination, { useClientPagination } from '../components/Pagination'
-import { ShieldAlert, Plus, RefreshCw, Trash2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { GhostTableBlock } from '../components/Ghost'
+import { ShieldAlert, Plus, RefreshCw, Trash2, AlertCircle } from 'lucide-react'
+
+interface StarterListMeta {
+  name: string
+  description: string
+  badge?: string
+}
+
+const KNOWN_LIST_META: Record<string, StarterListMeta> = {
+  'https://downloads.blockerd.app/lists/default.txt': {
+    name: 'BlockerD Default (Ads & Trackers)',
+    description: 'Curated StevenBlack unified hosts feed (~90k domains, MIT)',
+    badge: 'Default',
+  },
+  'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt': {
+    name: 'HaGeZi Multi NORMAL',
+    description: 'Balanced all-in-one ads, trackers, telemetry & malware',
+    badge: 'Popular',
+  },
+  'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt': {
+    name: 'HaGeZi Multi PRO',
+    description: 'Extended protection for ads, trackers, metrics & badware',
+    badge: 'Popular',
+  },
+  'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt': {
+    name: 'HaGeZi Threat Intelligence Feeds (TIF)',
+    description: 'Malware, phishing, scam, spam & C2 threat intelligence',
+    badge: 'Security',
+  },
+  'https://big.oisd.nl/domainswild2': {
+    name: 'OISD Big',
+    description: 'Comprehensive low-false-positive DNS blocklist',
+    badge: 'Popular',
+  },
+  'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt': {
+    name: 'AdGuard DNS Filter',
+    description: 'Official AdGuard DNS-level ad & tracker filter',
+    badge: 'Popular',
+  },
+  'https://blocklistproject.github.io/Lists/ads.txt': {
+    name: 'The Block List Project — Ads',
+    description: 'Dedicated advertising hosts feed (MIT)',
+    badge: 'MIT',
+  },
+}
 
 export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
   const qc = useQueryClient()
@@ -102,7 +147,18 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
 
       {add.error && <p className="error">{(add.error as Error).message}</p>}
 
-      {!lists.data?.length ? (
+      {lists.isPending && !lists.data ? (
+        <GhostTableBlock
+          rows={4}
+          columns={[
+            { width: 42, className: 'col-toggle' },
+            { width: '80%', className: 'col-fluid' },
+            { width: 64, align: 'right', className: 'col-num' },
+            { width: 100, className: 'col-time-lg' },
+            { width: 32, align: 'right', className: 'col-actions-1' },
+          ]}
+        />
+      ) : !lists.data?.length ? (
         <p className="empty">No blocklists configured.</p>
       ) : (
         <>
@@ -120,14 +176,15 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
               <tbody>
                 {pager.pageItems.map((l) => {
                   const isToggling = toggle.isPending && toggle.variables?.id === l.id
+                  const meta = KNOWN_LIST_META[l.url]
                   return (
-                  <tr key={l.id}>
+                  <tr key={l.id} className={l.enabled ? '' : 'list-row-disabled'}>
                     <td className="col-toggle">
                       <button
                         type="button"
                         role="switch"
                         aria-checked={l.enabled}
-                        aria-label={`Enable ${l.url}`}
+                        aria-label={`Enable ${meta?.name ?? l.url}`}
                         disabled={readOnly || isToggling}
                         className={`switch-toggle ${l.enabled ? 'on' : ''}`}
                         onClick={() => toggle.mutate({ id: l.id, on: !l.enabled })}
@@ -136,6 +193,17 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
                       </button>
                     </td>
                     <td className="domain cell-domain col-fluid" title={l.url}>
+                      {meta && (
+                        <div className="list-feed-meta">
+                          <span className="list-feed-title">{meta.name}</span>
+                          {meta.badge && (
+                            <span className={`list-feed-badge ${meta.badge === 'Default' ? 'is-default' : ''}`}>
+                              {meta.badge}
+                            </span>
+                          )}
+                          <span className="list-feed-desc">{meta.description}</span>
+                        </div>
+                      )}
                       <code>{l.url}</code>
                       {l.enabled && l.error && (
                         <div className="error" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -146,7 +214,11 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
                     </td>
                     <td className="col-num num">{l.count.toLocaleString()}</td>
                     <td className="col-time-lg cell-time">
-                      {l.updated ? new Date(l.updated * 1000).toLocaleString() : 'Not downloaded yet'}
+                      {l.updated
+                        ? new Date(l.updated * 1000).toLocaleString()
+                        : l.enabled
+                          ? 'Pending sync…'
+                          : 'Off — toggle to enable'}
                     </td>
                     <td className="col-actions-1 text-right">
                       {!readOnly && (
@@ -176,11 +248,11 @@ export default function Lists({ readOnly = false }: { readOnly?: boolean }) {
       )}
 
       <p className="credits-footer">
-        Default &amp; starter blocklist powered by{" "}
+        Default blocklist powered by{" "}
         <a href="https://github.com/StevenBlack/hosts" target="_blank" rel="noreferrer">
           StevenBlack/hosts
         </a>{" "}
-        (MIT License).{" "}
+        (MIT). Optional starter feeds from HaGeZi, OISD, AdGuard, and The Block List Project are disabled until enabled.{" "}
         <a href="https://downloads.blockerd.app/lists/CREDITS.txt" target="_blank" rel="noreferrer">
           Blocklist credits &amp; licenses
         </a>

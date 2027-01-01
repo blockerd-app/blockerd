@@ -103,6 +103,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		syncInterval   = flag.Duration("sync-interval", envDuration("BLOCKERD_SYNC_INTERVAL", 30*time.Second), "HA replica sync poll interval")
 		allowedHosts   = flag.String("allowed-hosts", env("BLOCKERD_ALLOWED_HOSTS", ""), "comma-separated extra HTTP Host headers allowed (e.g. dns.corp.internal,*.corp.internal)")
 		metricsPublic  = flag.Bool("metrics-public", envBool("BLOCKERD_METRICS_PUBLIC"), "allow unauthenticated Prometheus scraping of GET /metrics (default requires admin or sync token when API token is set)")
+		enablePprof    = flag.Bool("pprof", envBool("BLOCKERD_PPROF"), "enable Go runtime profiling endpoints under /debug/pprof/ (requires admin token when auth is enabled)")
 		dbURL          = flag.String("db-url", env("BLOCKERD_DB_URL", ""), "optional PostgreSQL DSN (postgres://...) for shared control plane and centralized query logs (default: local SQLite)")
 		dbMaxConns     = flag.Int("db-max-conns", envIntOr("BLOCKERD_DB_MAX_CONNS", 25), "max open database connections when using PostgreSQL")
 		migrateFrom    = flag.String("migrate-from", "", "one-shot migration: copy an existing SQLite data directory into -db-url PostgreSQL and exit")
@@ -775,6 +776,7 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		Token:            tok,
 		SyncToken:        strings.TrimSpace(*syncToken),
 		MetricsPublic:    *metricsPublic,
+		Pprof:            *enablePprof,
 		AllowedHosts:     extraHosts,
 		Ready:            ready.Load,
 		LogDropped:       logDropped.Load,
@@ -792,6 +794,9 @@ func runServer(ctx context.Context, stop context.CancelFunc) {
 		Addr:              *httpAddr,
 		Handler:           apiSrv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second, // no WriteTimeout: SSE is long-lived
+	}
+	if *enablePprof {
+		log.Printf("pprof: enabled at http://%s/debug/pprof/ (admin auth enforced)", *httpAddr)
 	}
 	go func() {
 		log.Printf("dashboard on http://%s (mode=%s)", *httpAddr, effectiveMode)

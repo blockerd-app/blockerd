@@ -561,7 +561,8 @@ a:not(.btn):focus-visible {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: clamp(2px, 0.35vw, 5px);
+  justify-content: space-between;
+  gap: clamp(4px, 0.5vw, 8px);
   padding: 8px var(--panel-inset);
   background: color-mix(in srgb, var(--panel-2) 70%, transparent);
   border-top: 1px solid var(--line);
@@ -574,14 +575,13 @@ a:not(.btn):focus-visible {
   justify-content: center;
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 220px;
-  gap: clamp(3px, 0.45vw, 6px);
+  gap: clamp(4px, 0.45vw, 6px);
   background: none;
   border: 1px solid transparent;
-  padding: 7px clamp(5px, 0.7vw, 11px);
+  padding: 7px clamp(6px, 0.8vw, 12px);
   border-radius: var(--radius-sm);
   color: var(--muted);
-  font-size: clamp(10.5px, 0.95vw, 13px);
+  font-size: clamp(0.75rem, 0.98vw, 0.875rem);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -596,8 +596,8 @@ a:not(.btn):focus-visible {
 
 .nav-tab-icon {
   flex-shrink: 0;
-  width: clamp(13px, 1.15vw, 15px);
-  height: clamp(13px, 1.15vw, 15px);
+  width: clamp(0.875rem, 1.15vw, 1rem);
+  height: clamp(0.875rem, 1.15vw, 1rem);
   opacity: 0.85;
 }
 
@@ -682,13 +682,22 @@ a:not(.btn):focus-visible {
   gap: 12px;
 }
 
-.live-indicator {
+.live-indicator,
+.static-indicator {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 0.75rem;
   color: var(--muted);
   font-weight: 500;
+}
+
+.static-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.65;
 }
 
 .live-dot {
@@ -746,7 +755,7 @@ a:not(.btn):focus-visible {
 }
 
 .kpi-title {
-  font-size: clamp(11px, 1.1vw, 13px);
+  font-size: clamp(0.75rem, 1.1vw, 0.8438rem);
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
@@ -786,7 +795,7 @@ a:not(.btn):focus-visible {
 }
 
 .kpi-value {
-  font-size: clamp(20px, 2.2vw, 28px);
+  font-size: clamp(1.3125rem, 2.2vw, 1.75rem);
   font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--ink);
@@ -814,13 +823,13 @@ a:not(.btn):focus-visible {
 }
 
 .kpi-footer .badge {
-  font-size: clamp(10px, 0.95vw, 11px);
+  font-size: clamp(0.6875rem, 0.95vw, 0.75rem);
   padding: 2px 8px;
   white-space: nowrap;
 }
 
 .kpi-subtext {
-  font-size: clamp(10.5px, 1vw, 12px);
+  font-size: clamp(0.7188rem, 1vw, 0.7813rem);
   line-height: 1.3;
   color: var(--muted);
 }
@@ -4329,7 +4338,7 @@ textarea.form-input {
 }
 
 .intel-provider-val {
-  font-size: clamp(16px, 1.6vw, 22px) !important;
+  font-size: clamp(1rem, 1.6vw, 1.375rem) !important;
 }
 
 .pro-mini-link {
@@ -5534,7 +5543,7 @@ textarea.form-input {
 
 .sso-mono-input {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px !important;
+  font-size: 0.8125rem !important;
 }
 
 .sso-field-hint {
@@ -5687,7 +5696,7 @@ textarea.form-input {
 
 .sso-textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px !important;
+  font-size: 0.7813rem !important;
   line-height: 1.5;
   min-height: 110px !important;
   resize: vertical;
@@ -6229,13 +6238,13 @@ textarea.form-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.8125rem;
+  font-size: 0.8438rem;
   font-weight: 600;
   color: inherit;
 }
 
 .nav-dropdown-desc {
-  font-size: 0.6875rem;
+  font-size: 0.7188rem;
   color: var(--muted);
 }
 
@@ -10552,22 +10561,22 @@ textarea.form-input {
 
 .qlog-insights-title-wrap h3 {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
   letter-spacing: -0.01em;
 }
 
 .qlog-insights-meta {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .qlog-insights-chip {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: var(--text-dim);
+  color: var(--ink-secondary);
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -10586,13 +10595,13 @@ textarea.form-input {
 
 .qlog-range-seg .segment-btn {
   padding: 4px 10px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .qlog-insights-toggle {
   height: 30px;
   padding: 0 10px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .qlog-insights-grid {
@@ -10613,7 +10622,7 @@ textarea.form-input {
 }
 
 .qlog-donut-title {
-  font-size: 0.7188rem;
+  font-size: 0.7813rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -10648,18 +10657,18 @@ textarea.form-input {
 }
 
 .qlog-donut-center-val {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 700;
-  color: var(--text);
+  color: var(--ink);
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
 .qlog-donut-center-lbl {
-  font-size: 0.625rem;
+  font-size: 0.7188rem;
   color: var(--muted);
   margin-top: 2px;
-  max-width: 68px;
+  max-width: 76px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -10680,10 +10689,12 @@ textarea.form-input {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.75rem;
-  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-secondary);
   width: 100%;
-  padding: 2px 6px;
+  padding: 3px 6px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -10698,13 +10709,13 @@ textarea.form-input {
 
 .qlog-legend-row.clickable:hover {
   background: var(--glass-hover);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .qlog-legend-row.clickable.active {
   background: var(--glass-hover);
   border-color: var(--line-strong);
-  color: var(--text);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -10724,7 +10735,7 @@ textarea.form-input {
 }
 
 .qlog-legend-pct {
-  font-size: 0.7188rem;
+  font-size: 0.7813rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -10737,9 +10748,258 @@ textarea.form-input {
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--muted);
   padding: 0 12px;
+}
+
+/* Ghost skeleton loading for Query Breakdown donut cards */
+@keyframes qlog-ghost-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes qlog-ghost-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.qlog-skeleton-ring-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qlog-skeleton-ring {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: 17px solid var(--glass-hover);
+  box-sizing: border-box;
+  animation: qlog-ghost-pulse 1.6s ease-in-out infinite;
+}
+
+.qlog-skeleton-bar,
+.qlog-skeleton-dot {
+  display: inline-block;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--glass-hover) 25%,
+    var(--line-strong) 50%,
+    var(--glass-hover) 75%
+  );
+  background-size: 200% 100%;
+  animation: qlog-ghost-shimmer 1.6s ease-in-out infinite;
+}
+
+.qlog-skeleton-val {
+  width: 42px;
+  height: 14px;
+}
+
+.qlog-skeleton-lbl {
+  width: 34px;
+  height: 8px;
+  margin-top: 5px;
+}
+
+.qlog-skeleton-name {
+  height: 10px;
+  flex-shrink: 1;
+}
+
+.qlog-skeleton-pct {
+  width: 24px;
+  height: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qlog-skeleton-ring,
+  .qlog-skeleton-bar,
+  .qlog-skeleton-dot,
+  .ghost-bar {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Shared ghost loading skeletons across dashboard, KPIs, charts, and tables */
+.ghost-bar {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--glass-hover) 25%,
+    var(--line-strong) 50%,
+    var(--glass-hover) 75%
+  );
+  background-size: 200% 100%;
+  animation: qlog-ghost-shimmer 1.6s ease-in-out infinite;
+}
+
+.ghost-kpi-value {
+  display: flex;
+  align-items: center;
+  min-height: 1.9rem;
+}
+
+.ghost-chart {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 18px 12px 24px 36px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ghost-chart-grid {
+  position: absolute;
+  inset: 18px 12px 24px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.ghost-chart-grid span {
+  display: block;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+  opacity: 0.7;
+}
+
+.ghost-chart-bars {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.ghost-chart-col {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.ghost-chart-bar {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  opacity: 0.72;
+}
+
+.ghost-insight-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ghost-insight-row {
+  pointer-events: none;
+}
+
+.ghost-table-row td {
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+
+.ghost-table-block {
+  margin-top: 14px;
+}
+
+.ghost-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ghost-card-item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ghost-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ghost-card-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Blocklist Subscriptions starter feed metadata */
+.list-row-disabled td:not(.col-toggle):not(.col-actions-1) {
+  opacity: 0.78;
+}
+
+.list-feed-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.list-feed-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-feed-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.6563rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--glass-hover);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.list-feed-badge.is-default {
+  background: var(--allow-bg);
+  color: var(--allow);
+  border-color: var(--allow-border);
+}
+
+.list-feed-desc {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chart-wrapper .recharts-cartesian-axis-tick-value {
+  font-size: 0.8125rem;
+  fill: var(--muted);
 }
 
 .qlog-donut-tooltip {
@@ -11712,6 +11972,38 @@ textarea.form-input {
 .mcp-table td,
 .mcp-table th {
   vertical-align: middle;
+}
+
+.mcp-table.fixed-table .col-type {
+  width: 140px;
+}
+
+.mcp-table.fixed-table .col-time-lg {
+  width: 210px;
+}
+
+.mcp-table.fixed-table .col-actions-2 {
+  width: 136px;
+}
+
+.mcp-table.fixed-table .col-mcp-tool {
+  width: 245px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mcp-table.fixed-table .col-mcp-tool code {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.mcp-table th:last-child,
+.mcp-table td:last-child {
+  padding-right: 18px;
 }
 
 .mcp-args-cell {

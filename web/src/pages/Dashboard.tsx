@@ -12,6 +12,7 @@ import {
 import { api, ClientStat } from '../api'
 import { useToast } from '../components/Toast'
 import DeviceIcon from '../components/DeviceIcon'
+import { GhostChart, GhostInsightRows, GhostKpiFooter, GhostKpiValue } from '../components/Ghost'
 import { copyToClipboard } from '../utils/clipboard'
 import {
   Activity,
@@ -240,8 +241,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ? 'Last 7d'
             : 'Last 30d'
 
-  // Dynamic Y-axis width so small numbers (0-99) sit flush left while 1.25k+ never clip
-  const yAxisWidth = timelineMax >= 1_000 ? 44 : timelineMax >= 100 ? 32 : 24
+  // Dynamic Y-axis width scaled generously so rem-sized labels (0-99, 100-999, 1.25k+) never clip on HiDPI/Comfortable density
+  const yAxisWidth = timelineMax >= 1_000 ? 54 : timelineMax >= 100 ? 38 : 28
 
   return (
     <div className="dashboard-container">
@@ -316,12 +317,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <Activity size={18} />
             </div>
           </div>
-          <div className="kpi-value">{d ? fmt(total) : '–'}</div>
-          <div className="kpi-footer">
-            <span className="kpi-subtext">
-              {d ? `${fmt(uniqueDomains)} unique domains` : 'Loading queries…'}
-            </span>
-          </div>
+          {!d && s.isPending ? (
+            <>
+              <GhostKpiValue width={92} />
+              <GhostKpiFooter width={124} />
+            </>
+          ) : (
+            <>
+              <div className="kpi-value">{d ? fmt(total) : '–'}</div>
+              <div className="kpi-footer">
+                <span className="kpi-subtext">
+                  {d ? `${fmt(uniqueDomains)} unique domains` : 'No queries yet'}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Queries Blocked */}
@@ -332,18 +342,27 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <ShieldAlert size={18} />
             </div>
           </div>
-          <div className="kpi-value text-block">{d ? fmt(blockedCount) : '–'}</div>
-          <div className="kpi-footer">
-            <span className="badge badge-block">
-              {d ? `${blockPercent.toFixed(1)}% blocked` : '–'}
-            </span>
-            <div className="mini-progress-bar">
-              <div
-                className="mini-progress-fill fill-block"
-                style={{ width: `${Math.min(100, blockPercent)}%` }}
-              />
-            </div>
-          </div>
+          {!d && s.isPending ? (
+            <>
+              <GhostKpiValue width={84} />
+              <GhostKpiFooter width={132} />
+            </>
+          ) : (
+            <>
+              <div className="kpi-value text-block">{d ? fmt(blockedCount) : '–'}</div>
+              <div className="kpi-footer">
+                <span className="badge badge-block">
+                  {d ? `${blockPercent.toFixed(1)}% blocked` : '–'}
+                </span>
+                <div className="mini-progress-bar">
+                  <div
+                    className="mini-progress-fill fill-block"
+                    style={{ width: `${Math.min(100, blockPercent)}%` }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Queries Allowed */}
@@ -354,18 +373,27 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <ShieldCheck size={18} />
             </div>
           </div>
-          <div className="kpi-value text-allow">{d ? fmt(allowedCount) : '–'}</div>
-          <div className="kpi-footer">
-            <span className="badge badge-allow">
-              {d && total > 0 ? `${(100 - blockPercent).toFixed(1)}% allowed` : '–'}
-            </span>
-            <div className="mini-progress-bar">
-              <div
-                className="mini-progress-fill fill-allow"
-                style={{ width: `${Math.min(100, 100 - blockPercent)}%` }}
-              />
-            </div>
-          </div>
+          {!d && s.isPending ? (
+            <>
+              <GhostKpiValue width={88} />
+              <GhostKpiFooter width={132} />
+            </>
+          ) : (
+            <>
+              <div className="kpi-value text-allow">{d ? fmt(allowedCount) : '–'}</div>
+              <div className="kpi-footer">
+                <span className="badge badge-allow">
+                  {d && total > 0 ? `${(100 - blockPercent).toFixed(1)}% allowed` : '–'}
+                </span>
+                <div className="mini-progress-bar">
+                  <div
+                    className="mini-progress-fill fill-allow"
+                    style={{ width: `${Math.min(100, 100 - blockPercent)}%` }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Cache Hit Rate */}
@@ -376,12 +404,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <Zap size={18} />
             </div>
           </div>
-          <div className="kpi-value">{d ? fmt(cachedCount) : '–'}</div>
-          <div className="kpi-footer">
-            <span className="badge badge-neutral">
-              {d ? `${cacheHitRate.toFixed(1)}% hit rate` : '–'}
-            </span>
-          </div>
+          {!d && s.isPending ? (
+            <>
+              <GhostKpiValue width={80} />
+              <GhostKpiFooter width={104} />
+            </>
+          ) : (
+            <>
+              <div className="kpi-value">{d ? fmt(cachedCount) : '–'}</div>
+              <div className="kpi-footer">
+                <span className="badge badge-neutral">
+                  {d ? `${cacheHitRate.toFixed(1)}% hit rate` : '–'}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
             {/* Active Blocklist Rules */}
@@ -392,10 +429,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <Layers size={18} />
                 </div>
               </div>
-              <div className="kpi-value">{d ? fmt(blocklistSize) : '–'}</div>
-              <div className="kpi-footer">
-                <span className="kpi-subtext">Active domain definitions</span>
-              </div>
+              {!d && s.isPending ? (
+                <>
+                  <GhostKpiValue width={96} />
+                  <GhostKpiFooter width={118} />
+                </>
+              ) : (
+                <>
+                  <div className="kpi-value">{d ? fmt(blocklistSize) : '–'}</div>
+                  <div className="kpi-footer">
+                    <span className="kpi-subtext">Active domain definitions</span>
+                  </div>
+                </>
+              )}
             </div>
             </div>
           </div>
@@ -447,8 +493,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         </div>
 
         <div className="chart-wrapper">
+          {tl.isPending && !tl.data ? (
+            <GhostChart height={260} />
+          ) : (
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 2, left: 0, bottom: 0 }}>
+            <AreaChart data={tl.data ?? []} margin={{ top: 10, right: 6, left: 0, bottom: 4 }}>
               <defs>
                 <linearGradient id="gradientAllow" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="var(--allow)" stopOpacity={0.4} />
@@ -464,20 +513,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 dataKey="t"
                 tickFormatter={formatTimeTick}
                 stroke="var(--muted)"
-                fontSize={12}
+                tick={{ fontSize: '0.8125rem', fill: 'var(--muted)' }}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--line)' }}
-                minTickGap={28}
+                minTickGap={34}
+                tickMargin={6}
                 padding={{ left: 0, right: 0 }}
               />
               <YAxis
                 stroke="var(--muted)"
-                fontSize={12}
+                tick={{ fontSize: '0.8125rem', fill: 'var(--muted)' }}
                 tickLine={false}
                 axisLine={false}
                 allowDecimals={false}
                 width={yAxisWidth}
-                tickMargin={6}
+                tickMargin={8}
                 tickFormatter={(v: number) => {
                   if (v >= 1_000_000) return `${Number((v / 1_000_000).toFixed(2))}M`
                   if (v >= 1_000) return `${Number((v / 1_000).toFixed(2))}k`
@@ -507,6 +557,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               )}
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
       </section>
 
@@ -571,10 +622,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
 
           <div className="insight-list">
-            {activeDomainList.length === 0 ? (
-              <p className="empty">
-                {requested.isLoading ? 'Loading domains…' : 'No domains found in this period.'}
-              </p>
+            {(domainTab === 'blocked'
+              ? blocked.isPending && !blocked.data
+              : domainTab === 'allowed'
+                ? allowed.isPending && !allowed.data
+                : requested.isPending && !requested.data) ? (
+              <GhostInsightRows count={6} />
+            ) : activeDomainList.length === 0 ? (
+              <p className="empty">No domains found in this period.</p>
             ) : (
               activeDomainList.map((item, idx) => {
                 const pct = Math.max(4, Math.round((item.count / maxDomainCount) * 100))
@@ -711,13 +766,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
 
           <div className="insight-list">
-            {activeClientList.length === 0 ? (
+            {clients.isPending && !clients.data ? (
+              <GhostInsightRows count={6} />
+            ) : activeClientList.length === 0 ? (
               <p className="empty">
-                {clients.isLoading
-                  ? 'Loading client data…'
-                  : clientFilter.trim()
-                    ? 'No matching clients found.'
-                    : 'No client activity recorded yet.'}
+                {clientFilter.trim()
+                  ? 'No matching clients found.'
+                  : 'No client activity recorded yet.'}
               </p>
             ) : (
               activeClientList.map((c, idx) => {

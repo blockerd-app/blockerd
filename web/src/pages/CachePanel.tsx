@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast'
 import Modal from '../components/Modal'
 import Select from '../components/Select'
 import Pagination, { usePageSize } from '../components/Pagination'
+import { GhostKpiFooter, GhostKpiValue, GhostTableRows } from '../components/Ghost'
 import {
   Database,
   Trash2,
@@ -189,15 +190,24 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                     <Database size={16} />
                   </span>
                 </div>
-                <div className="kpi-value">{entries.toLocaleString()}</div>
-                <div className="kpi-footer">
-                  <span className="kpi-subtext">
-                    {utilPct.toFixed(1)}% of {capacity.toLocaleString()} max
-                  </span>
-                  <div className="mini-progress-bar">
-                    <div className="mini-progress-fill fill-allow" style={{ width: `${Math.max(entries > 0 ? 3 : 0, utilPct)}%` }} />
-                  </div>
-                </div>
+                {info.isPending && !info.data ? (
+                  <>
+                    <GhostKpiValue width={82} />
+                    <GhostKpiFooter width={130} />
+                  </>
+                ) : (
+                  <>
+                    <div className="kpi-value">{entries.toLocaleString()}</div>
+                    <div className="kpi-footer">
+                      <span className="kpi-subtext">
+                        {utilPct.toFixed(1)}% of {capacity.toLocaleString()} max
+                      </span>
+                      <div className="mini-progress-bar">
+                        <div className="mini-progress-fill fill-allow" style={{ width: `${Math.max(entries > 0 ? 3 : 0, utilPct)}%` }} />
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="kpi-card kpi-card-allow">
@@ -207,17 +217,26 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                     <Zap size={16} />
                   </span>
                 </div>
-                <div className="kpi-value text-allow">
-                  {totalLookups > 0 ? `${hitRate.toFixed(1)}%` : '–'}
-                </div>
-                <div className="kpi-footer">
-                  <span className="badge badge-allow">
-                    {(stats?.hits ?? 0).toLocaleString()} hits
-                  </span>
-                  <span className="kpi-subtext">
-                    {(stats?.misses ?? 0).toLocaleString()} misses
-                  </span>
-                </div>
+                {info.isPending && !info.data ? (
+                  <>
+                    <GhostKpiValue width={76} />
+                    <GhostKpiFooter width={120} />
+                  </>
+                ) : (
+                  <>
+                    <div className="kpi-value text-allow">
+                      {totalLookups > 0 ? `${hitRate.toFixed(1)}%` : '–'}
+                    </div>
+                    <div className="kpi-footer">
+                      <span className="badge badge-allow">
+                        {(stats?.hits ?? 0).toLocaleString()} hits
+                      </span>
+                      <span className="kpi-subtext">
+                        {(stats?.misses ?? 0).toLocaleString()} misses
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="kpi-card">
@@ -227,12 +246,21 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                     <Clock size={16} />
                   </span>
                 </div>
-                <div className="kpi-value">{(stats?.fresh ?? 0).toLocaleString()}</div>
-                <div className="kpi-footer">
-                  <span className="kpi-subtext">
-                    {stats?.prefetch ?? 0} prefetch · {stats?.stale ?? 0} stale
-                  </span>
-                </div>
+                {info.isPending && !info.data ? (
+                  <>
+                    <GhostKpiValue width={78} />
+                    <GhostKpiFooter width={116} />
+                  </>
+                ) : (
+                  <>
+                    <div className="kpi-value">{(stats?.fresh ?? 0).toLocaleString()}</div>
+                    <div className="kpi-footer">
+                      <span className="kpi-subtext">
+                        {stats?.prefetch ?? 0} prefetch · {stats?.stale ?? 0} stale
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="kpi-card">
@@ -242,15 +270,24 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                     <Layers size={16} />
                   </span>
                 </div>
-                <div className="kpi-value">{(stats?.positive ?? 0).toLocaleString()}</div>
-                <div className="kpi-footer">
-                  <span className="kpi-subtext">
-                    {stats?.negative ?? 0} negative ·{' '}
-                    {topTypes.length > 0
-                      ? topTypes.map(([k, v]) => `${k} ${v}`).join(' · ')
-                      : 'Warming up'}
-                  </span>
-                </div>
+                {info.isPending && !info.data ? (
+                  <>
+                    <GhostKpiValue width={80} />
+                    <GhostKpiFooter width={136} />
+                  </>
+                ) : (
+                  <>
+                    <div className="kpi-value">{(stats?.positive ?? 0).toLocaleString()}</div>
+                    <div className="kpi-footer">
+                      <span className="kpi-subtext">
+                        {stats?.negative ?? 0} negative ·{' '}
+                        {topTypes.length > 0
+                          ? topTypes.map(([k, v]) => `${k} ${v}`).join(' · ')
+                          : 'Warming up'}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -422,12 +459,18 @@ export default function CachePanel({ readOnly = false }: { readOnly?: boolean })
                 </tr>
               </thead>
               <tbody>
-                {info.isLoading ? (
-                  <tr>
-                    <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
-                      Loading cached DNS records…
-                    </td>
-                  </tr>
+                {info.isPending && !info.data ? (
+                  <GhostTableRows
+                    rows={6}
+                    columns={[
+                      { width: '74%', className: 'col-fluid' },
+                      { width: '64%', className: 'col-fluid-md' },
+                      { width: 44, className: 'col-qtype' },
+                      { width: 36, align: 'right', className: 'col-num' },
+                      { width: 88, className: 'col-ttl' },
+                      ...(!readOnly ? [{ width: 26, align: 'right' as const, className: 'col-actions-1' }] : []),
+                    ]}
+                  />
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={readOnly ? 5 : 6} className="local-dns-empty">
